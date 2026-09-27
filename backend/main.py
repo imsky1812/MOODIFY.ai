@@ -199,6 +199,11 @@ def auth_logout(request: Request):
 # ================= ROOT =================
 
 @app.get("/")
+def serve_landing():
+    return FileResponse(os.path.join(FRONTEND_DIR, "landing.html"))
+
+
+@app.get("/app")
 def serve_ui():
     return FileResponse(os.path.join(FRONTEND_DIR, "index.html"))
 
@@ -526,7 +531,7 @@ def spotify_callback(request: Request, user: dict = Depends(require_auth)):
 
     auth_manager.get_access_token(code)
 
-    return RedirectResponse("/")
+    return RedirectResponse("/app")
 
 
 # ================= GET TOKEN =================

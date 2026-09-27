@@ -131,6 +131,10 @@ async function handleCredentialResponse(response) {
 }
 
 function updateAuthUI(user) {
+    // Header greeting: add the first name once signed in
+    const greetName = document.getElementById("greetName");
+    if (greetName) greetName.textContent = (user && user.name) ? ", " + String(user.name).split(" ")[0] : "";
+
     const authContainer = document.getElementById("googleHeaderBtn");
     if (!authContainer) return;
     
@@ -1139,10 +1143,10 @@ function updateProgressBar(){
 
     songSlider.style.background = `linear-gradient(
         to right,
-        #ffffff 0%,
-        #ffffff ${progress}%,
-        rgba(255,255,255,0.15) ${progress}%,
-        rgba(255,255,255,0.15) 100%
+        #ffb488 0%,
+        #ffb488 ${progress}%,
+        rgba(255,240,230,0.14) ${progress}%,
+        rgba(255,240,230,0.14) 100%
     )`
 
     if(currentTime) currentTime.innerText = formatTime(currentPosition)
@@ -1293,7 +1297,7 @@ function playTrack(track){
     const artist = document.getElementById("trackArtist")
 
     if(album){
-        album.src = track.image || "/static/music.png";
+        album.src = track.image || "/static/album-default.svg";
         if (track.image) {
             extractAlbumColor(track.image);
         } else {
@@ -1619,10 +1623,10 @@ if(volumeSlider){
 
         volumeSlider.style.background=`linear-gradient(
             to right,
-            #ffffff 0%,
-            #ffffff ${progress}%,
-            rgba(255,255,255,0.15) ${progress}%,
-            rgba(255,255,255,0.15) 100%
+            #ffb488 0%,
+            #ffb488 ${progress}%,
+            rgba(255,240,230,0.14) ${progress}%,
+            rgba(255,240,230,0.14) 100%
         )`
 
     })
@@ -2054,7 +2058,7 @@ function closeEmergency(){
             const progress = p.life / p.maxLife
             const alpha = p.opacity * Math.sin(progress * Math.PI)
 
-            const color = window.currentMistColor || { r: 255, g: 255, b: 255 };
+            const color = window.currentMistColor || { r: 255, g: 206, b: 178 };
             ctx.beginPath()
             ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2)
             ctx.fillStyle = `rgba(${color.r}, ${color.g}, ${color.b}, ${alpha})`
@@ -2064,8 +2068,8 @@ function closeEmergency(){
         // ── Custom white ball cursor glow ──
         if (mouseX >= 0 && mouseY >= 0) {
             const glow = ctx.createRadialGradient(mouseX, mouseY, 0, mouseX, mouseY, 12)
-            glow.addColorStop(0, "rgba(255, 255, 255, 0.15)")
-            glow.addColorStop(1, "rgba(255, 255, 255, 0)")
+            glow.addColorStop(0, "rgba(255, 190, 150, 0.2)")
+            glow.addColorStop(1, "rgba(255, 190, 150, 0)")
             ctx.beginPath()
             ctx.arc(mouseX, mouseY, 12, 0, Math.PI * 2)
             ctx.fillStyle = glow
@@ -2290,6 +2294,11 @@ async function loadAnalytics(days = 30) {
             wellbeingChart.destroy();
         }
 
+        // Warm Dusk theme: chart text uses the app font
+        if (window.Chart && Chart.defaults && Chart.defaults.font) {
+            Chart.defaults.font.family = "Outfit, system-ui, sans-serif";
+        }
+
         wellbeingChart = new Chart(ctx, {
             type: "line",
             data: {
@@ -2297,14 +2306,27 @@ async function loadAnalytics(days = 30) {
                 datasets: [{
                     label: "Wellbeing Score",
                     data: scores,
-                    borderColor: "rgba(255, 255, 255, 0.8)",
-                    backgroundColor: "rgba(255, 255, 255, 0.05)",
-                    borderWidth: 2,
+                    borderColor: (c) => {
+                        const a = c.chart.chartArea;
+                        if (!a) return "#ffb488";
+                        const g = c.chart.ctx.createLinearGradient(a.left, 0, a.right, 0);
+                        g.addColorStop(0, "#b16cff"); g.addColorStop(0.5, "#ff6f9f"); g.addColorStop(1, "#ffb488");
+                        return g;
+                    },
+                    backgroundColor: (c) => {
+                        const a = c.chart.chartArea;
+                        if (!a) return "rgba(255, 180, 136, 0.14)";
+                        const g = c.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom);
+                        g.addColorStop(0, "rgba(255, 150, 130, 0.32)"); g.addColorStop(1, "rgba(177, 108, 255, 0)");
+                        return g;
+                    },
+                    borderWidth: 3,
                     fill: true,
                     tension: 0.4,
-                    pointBackgroundColor: "#ffffff",
-                    pointBorderColor: "rgba(255,255,255,0.3)",
-                    pointRadius: 4,
+                    pointBackgroundColor: "#fff6ee",
+                    pointBorderColor: "#ff9a8a",
+                    pointBorderWidth: 2,
+                    pointRadius: 3.5,
                     pointHoverRadius: 6,
                 }]
             },
@@ -2314,25 +2336,25 @@ async function loadAnalytics(days = 30) {
                 plugins: {
                     legend: { display: false },
                     tooltip: {
-                        backgroundColor: "rgba(20,20,20,0.9)",
-                        titleColor: "#fff",
-                        bodyColor: "#ccc",
-                        borderColor: "rgba(255,255,255,0.1)",
+                        backgroundColor: "rgba(42,24,54,0.96)",
+                        titleColor: "#fff6ee",
+                        bodyColor: "rgba(255,240,230,0.8)",
+                        borderColor: "rgba(255,255,255,0.14)",
                         borderWidth: 1,
-                        cornerRadius: 8,
+                        cornerRadius: 12,
                         padding: 12,
                     }
                 },
                 scales: {
                     x: {
-                        grid: { color: "rgba(255,255,255,0.04)" },
-                        ticks: { color: "rgba(190,190,190,0.75)", font: { size: 10 } },
+                        grid: { color: "rgba(255,240,230,0.07)" },
+                        ticks: { color: "rgba(255,240,230,0.6)", font: { size: 11 } },
                     },
                     y: {
                         min: 0,
                         max: 100,
-                        grid: { color: "rgba(255,255,255,0.04)" },
-                        ticks: { color: "rgba(190,190,190,0.75)", font: { size: 10 }, stepSize: 25 },
+                        grid: { color: "rgba(255,240,230,0.07)" },
+                        ticks: { color: "rgba(255,240,230,0.6)", font: { size: 11 }, stepSize: 25 },
                     }
                 },
                 interaction: { intersect: false, mode: "index" },
