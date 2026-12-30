@@ -9,7 +9,7 @@ from typing import Literal, Optional
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.sessions import SessionMiddleware
@@ -76,7 +76,21 @@ app.add_middleware(
     https_only=os.getenv("COOKIE_SECURE", "").lower() in ("1", "true", "yes"),
 )
 
-app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
+
+class FreshFiles(StaticFiles):
+    """Browsers may keep a copy, but must ask if it changed before using it.
+
+    Without this they guess how long to reuse it, and show old pages after a deploy.
+    """
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+frontend = FreshFiles(directory=FRONTEND_DIR)
+app.mount("/static", frontend, name="static")
 
 
 # ================= AUTH =================
@@ -125,18 +139,18 @@ def delete_account(request: Request, user: dict = Depends(require_auth)):
 # ================= ROOT =================
 
 @app.get("/")
-def serve_landing():
-    return FileResponse(os.path.join(FRONTEND_DIR, "landing.html"))
+async def serve_landing(request: Request):
+    return await frontend.get_response("landing.html", request.scope)
 
 
 @app.get("/app")
-def serve_ui():
-    return FileResponse(os.path.join(FRONTEND_DIR, "index.html"))
+async def serve_ui(request: Request):
+    return await frontend.get_response("index.html", request.scope)
 
 
 @app.get("/privacy")
-def serve_privacy():
-    return FileResponse(os.path.join(FRONTEND_DIR, "privacy.html"))
+async def serve_privacy(request: Request):
+    return await frontend.get_response("privacy.html", request.scope)
 
 
 # ================= TEXT CHAT =================
