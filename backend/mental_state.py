@@ -4,6 +4,9 @@ NEGATIVE_EMOTIONS = {"sadness", "fear", "anger", "disgust"}
 NEUTRAL_EMOTIONS = {"neutral"}
 POSITIVE_EMOTIONS = {"joy", "happy", "surprise"}
 
+# DeepFace and the text model name the same emotions differently
+ALIASES = {"sad": "sadness", "angry": "anger", "happy": "joy"}
+
 # ================= SCORING CONSTANTS =================
 
 BASE_SCORE = 100
@@ -19,7 +22,8 @@ def normalize_emotion(emotion):
     if not emotion:
         return ""
 
-    return str(emotion).lower().strip()
+    label = str(emotion).lower().strip()
+    return ALIASES.get(label, label)
 
 
 # ================= EMOTION IMPACT =================

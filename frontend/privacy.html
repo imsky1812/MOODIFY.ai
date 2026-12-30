@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · MOODIFY.ai</title>
+<link rel="icon" href="/static/favicon.ico">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark}
+body{margin:0;background:linear-gradient(165deg,#1f1030,#160c1f 45%,#120a18) fixed;color:#fff6ee;font:17px/1.65 Outfit,system-ui,sans-serif}
+main{max-width:680px;margin:0 auto;padding:48px 24px 80px}
+h1{font-size:34px;line-height:1.2;margin:24px 0 12px}
+h2{font-size:20px;margin:40px 0 10px;color:#ffb488}
+p,li{color:rgba(255,240,230,.86)}
+a{color:#ffb488}
+ul{padding-left:20px}li{margin:8px 0}
+.box{margin-top:16px;padding:20px;border:1px solid rgba(255,255,255,.16);border-radius:20px;background:rgba(255,255,255,.06)}
+.box p{margin-top:0}
+button{font:inherit;font-weight:600;padding:12px 22px;border:0;border-radius:999px;background:#c9304f;color:#fff;cursor:pointer}
+button:disabled{opacity:.6;cursor:default}
+:focus-visible{outline:2px solid #ffb488;outline-offset:3px}
+</style>
+</head>
+<body>
+<main>
+<a href="/">← Back to MOODIFY.ai</a>
+<h1>What happens to your data</h1>
+<p>You may tell MOODIFY.ai personal things. Here is what is kept, and who else handles it.</p>
+
+<h2>What we store</h2>
+<ul>
+<li><strong>Your account:</strong> name, email and picture link from Google.</li>
+<li><strong>Your chats:</strong> every message and reply, with an estimated wellbeing score and emotion. Voice chats are stored as text.</li>
+<li><strong>Breathing sessions:</strong> length, and how you rated yourself.</li>
+<li><strong>Community posts:</strong> shown under a nickname that stays the same each time, hidden after 15 minutes, and deleted the next time anyone opens the board. Until then, a post is linked to your account in our database.</li>
+<li><strong>Sign-ins:</strong> name, email and time. The site owner may also keep these in a private Google Sheet.</li>
+<li><strong>Spotify:</strong> a key that lets your player work, if you connect it.</li>
+</ul>
+<p>We do not store your camera images or voice recordings, or record your location.</p>
+
+<h2>Who else processes it</h2>
+<ul>
+<li><strong>Groq</strong> receives your messages, recent chat, emotion hints, and your name for the greeting, to write replies.</li>
+<li><strong>Google</strong> handles sign-in and turns voice recordings into text.</li>
+<li><strong>Microsoft</strong> turns replies into speech when you use voice.</li>
+<li><strong>Spotify</strong> receives music searches and playback.</li>
+</ul>
+<p>Camera images are analysed on our server and then discarded. The site owner can technically read what is stored in the database. Backup copies of the database may be kept so that a restart doesn't lose your chats.</p>
+
+<h2>What this is not</h2>
+<p>This is not a medical service, and the wellbeing score is not a diagnosis. In India, Tele-MANAS on <a href="tel:14416">14416</a> is free, 24 hours a day. Elsewhere, see <a href="https://findahelpline.com" rel="noopener">findahelpline.com</a>.</p>
+
+<h2>Delete your data</h2>
+<div class="box">
+<p>This permanently removes your account, chats, scores, sessions, posts and Spotify link. It cannot be undone. To remove sign-in records from the owner's Google Sheet as well, email <a href="mailto:sarveshkyadav18@gmail.com">sarveshkyadav18@gmail.com</a>.</p>
+<button id="delete" type="button">Delete everything about me</button>
+<p id="status" role="status" style="margin:14px 0 0"></p>
+</div>
+</main>
+<script>
+const button = document.getElementById("delete"), status = document.getElementById("status");
+button.addEventListener("click", async () => {
+  if (!confirm("Permanently delete your account and everything in it?")) return;
+  button.disabled = true;
+  try {
+    const res = await fetch("/api/account", { method: "DELETE" });
+    if (res.status === 401) status.innerHTML = 'Please <a href="/app">sign in</a> first, then come back here.';
+    else if (res.ok) status.textContent = "Done. Everything has been deleted and you are signed out.";
+    else throw new Error(res.status);
+  } catch {
+    status.textContent = "That didn't work. Nothing may have been deleted. Please try again.";
+  }
+  button.disabled = false;
+});
+</script>
+</body>
+</html>

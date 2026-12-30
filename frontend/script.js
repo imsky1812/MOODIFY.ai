@@ -28,6 +28,13 @@ window.currentMistColor = null;
 let hasAutoPlayedInitial = false;
 let isAutoPlayingWellbeing = true;
 
+// Everything that did not come from this file goes through here before innerHTML.
+function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, c => (
+        { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+    ));
+}
+
 /* =========================================================
    AUTHENTICATION & LOCK SCREEN TRANSITION
 =========================================================*/
@@ -131,6 +138,10 @@ async function handleCredentialResponse(response) {
 }
 
 function updateAuthUI(user) {
+    // Header greeting: add the first name once signed in
+    const greetName = document.getElementById("greetName");
+    if (greetName) greetName.textContent = (user && user.name) ? ", " + String(user.name).split(" ")[0] : "";
+
     const authContainer = document.getElementById("googleHeaderBtn");
     if (!authContainer) return;
     
@@ -149,7 +160,7 @@ function updateAuthUI(user) {
         if (avatarBtn) {
             avatarBtn.title = `Signed in as ${user.name}. Click to Logout.`;
             if (user.picture) {
-                avatarBtn.innerHTML = `<img src="${user.picture}" alt="${user.name}" class="w-full h-full object-cover">`;
+                avatarBtn.innerHTML = `<img src="${escapeHtml(user.picture)}" alt="${escapeHtml(user.name)}" class="w-full h-full object-cover">`;
             } else {
                 avatarBtn.innerHTML = `<span class="material-symbols-outlined text-green-400">person</span>`;
             }
@@ -183,30 +194,9 @@ function updateAuthUI(user) {
 async function logout() {
     try {
         await fetch("/api/auth/logout", { method: "POST" });
-        isAuthenticated = false;
-        hasAutoPlayedInitial = false;
-        isAutoPlayingWellbeing = true;
-        showToast("Signed out successfully.");
-        
-        const landing = document.getElementById("landingPage");
-        if (landing) {
-            landing.style.transition = ""; 
-            landing.classList.remove("slide-up-exit");
-        }
-        
-        const lockIcon = document.getElementById("lockStatusIcon");
-        if (lockIcon) {
-            lockIcon.textContent = "lock";
-            lockIcon.classList.remove("text-green-400");
-        }
-        
-        const promptMsg = document.getElementById("authPromptMsg");
-        if (promptMsg) {
-            promptMsg.innerHTML = `Please Sign In in the header first`;
-        }
-        
-        updateAuthUI(null);
-        initGoogleAuth();
+        // Start clean, so the next person on this device never sees this
+        // user's chat or plays music through their Spotify account.
+        window.location.reload();
     } catch (e) {
         console.error("Logout failed:", e);
     }
@@ -233,17 +223,39 @@ function triggerSlideUp() {
         showToast("Companion unlocked. Elevating resonance levels...");
         // Trigger welcome greetings once entered
         if (!isWelcomeGreeted) {
-            welcomeUser();
             isWelcomeGreeted = true;
+            // Past messages first, then the greeting below them
+            historyReady.finally(welcomeUser);
         }
         checkAndAutoPlay();
     }
 }
 
+let historyReady = Promise.resolve();
+
 function initCompanion() {
-    if (typeof fetchSpotifyToken === "function") {
-        fetchSpotifyToken();
+    fetchSpotifyToken();
+    historyReady = loadChatHistory();
+    if (new URLSearchParams(window.location.search).get("spotify") === "failed") {
+        showToast("Spotify could not be connected. Please try again.");
+        window.history.replaceState(null, "", window.location.pathname);
     }
+}
+
+async function loadChatHistory() {
+    try {
+        const [historyRes, scoreRes] = await Promise.all([fetch("/api/history"), fetch("/current-score")]);
+        const { history = [] } = await historyRes.json();
+        history.slice(-50).forEach(m => addMessage(m.text, m.role === "user" ? "user" : "bot"));
+        showWellbeing((await scoreRes.json()).score);
+    } catch (e) {
+        console.error("Could not load chat history:", e);
+    }
+}
+
+function showWellbeing(score) {
+    const el = document.getElementById("wellbeingScore");
+    if (el) el.innerText = Number.isFinite(score) ? score : "—";
 }
 
 /* =========================================================
@@ -631,9 +643,7 @@ async function openCamera() {
                         riskEl.dataset.risk       = data.risk || "LOW";
                     }
                     if (msgEl && data.message)  msgEl.textContent = data.message;
-
-                    const topScore = document.getElementById("wellbeingScore");
-                    if (topScore && data.wellbeing !== "--") topScore.textContent = data.wellbeing;
+                    // The header score stays chat-based: one smile should not replace it
 
                 } catch(e) { console.error("Camera frame error", e); }
             }, 2000);
@@ -789,8 +799,12 @@ async function processAudioRecording() {
 
     try {
         const res = await fetch("/analyze-audio/", { method: "POST", body: formData });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        
+
+        showWellbeing(data.wellbeing_score);
+        if (data.risk_level === "HIGH") showEmergencyPopup();
+
         if (data.text) {
            addMessage(data.text, "user"); 
         }
@@ -944,6 +958,13 @@ if(startVoiceBtn){
    SPOTIFY SDK INIT & TOKEN FETCHING
 =========================================================*/
 
+// Access tokens last an hour. The server refreshes them; ask it for the current one.
+async function refreshSpotifyToken() {
+    const data = await fetch("/spotify-token").then(res => res.json());
+    if (data.token) spotifyToken = data.token;
+    return data.token || null;
+}
+
 function fetchSpotifyToken() {
     fetch("/spotify-token")
         .then(res => {
@@ -965,7 +986,9 @@ function fetchSpotifyToken() {
             if (!spotifyPlayer) {
                 spotifyPlayer = new Spotify.Player({
                     name: "MOODIFY Player",
-                    getOAuthToken: cb => cb(spotifyToken),
+                    getOAuthToken: cb => refreshSpotifyToken()
+                        .then(token => { if (token) cb(token); else showSpotifyFallback(); })
+                        .catch(err => console.error("Spotify token refresh failed:", err)),
                     volume: 0.6
                 });
 
@@ -1139,10 +1162,10 @@ function updateProgressBar(){
 
     songSlider.style.background = `linear-gradient(
         to right,
-        #ffffff 0%,
-        #ffffff ${progress}%,
-        rgba(255,255,255,0.15) ${progress}%,
-        rgba(255,255,255,0.15) 100%
+        #ffb488 0%,
+        #ffb488 ${progress}%,
+        rgba(255,240,230,0.14) ${progress}%,
+        rgba(255,240,230,0.14) 100%
     )`
 
     if(currentTime) currentTime.innerText = formatTime(currentPosition)
@@ -1230,7 +1253,7 @@ async function searchAndPlay(){
 
         playTrack(trackQueue[currentTrackIndex])
 
-        input.value = ""
+        searchInput.value = ""
 
     }catch(err){
 
@@ -1279,7 +1302,7 @@ function playTrack(track){
 
     if(!track || !deviceId) return
 
-    fetch(`https://api.spotify.com/v1/me/player/play?device_id=${deviceId}`,{
+    const requestPlay = () => fetch(`https://api.spotify.com/v1/me/player/play?device_id=${deviceId}`,{
         method:"PUT",
         headers:{
             "Content-Type":"application/json",
@@ -1288,12 +1311,17 @@ function playTrack(track){
         body:JSON.stringify({ uris:[track.uri] })
     })
 
+    requestPlay()
+        .then(async res => (res.status === 401 && await refreshSpotifyToken()) ? requestPlay() : res)
+        .then(res => { if (!res.ok) showToast("Spotify couldn't play that track.") })
+        .catch(err => console.error("Spotify play error", err))
+
     const album = document.getElementById("trackImage")
     const title = document.getElementById("trackTitle")
     const artist = document.getElementById("trackArtist")
 
     if(album){
-        album.src = track.image || "/static/music.png";
+        album.src = track.image || "/static/album-default.svg";
         if (track.image) {
             extractAlbumColor(track.image);
         } else {
@@ -1619,10 +1647,10 @@ if(volumeSlider){
 
         volumeSlider.style.background=`linear-gradient(
             to right,
-            #ffffff 0%,
-            #ffffff ${progress}%,
-            rgba(255,255,255,0.15) ${progress}%,
-            rgba(255,255,255,0.15) 100%
+            #ffb488 0%,
+            #ffb488 ${progress}%,
+            rgba(255,240,230,0.14) ${progress}%,
+            rgba(255,240,230,0.14) 100%
         )`
 
     })
@@ -1683,6 +1711,8 @@ async function sendMessage(){
             body:JSON.stringify({text})
         })
 
+        if(!res.ok) throw new Error(`HTTP ${res.status}`)
+
         const data=await res.json()
 
         typing.remove()
@@ -1704,14 +1734,7 @@ async function sendMessage(){
             }
         }
 
-        if(data.wellbeing_score !== undefined){
-
-            const score=document.getElementById("wellbeingScore")
-            if(score){
-                score.innerText=data.wellbeing_score
-            }
-
-        }
+        showWellbeing(data.wellbeing_score)
 
         if(data.risk_level==="HIGH"){
             showEmergencyPopup()
@@ -1817,7 +1840,7 @@ function playMoodMusic(mood){
 
     isAutoPlayingWellbeing = false;
 
-    fetch(`/spotify-recommend?mood=${mood}`)
+    fetch(`/spotify-recommend?mood=${encodeURIComponent(mood)}`)
     .then(res=>res.json())
     .then(tracks=>{
 
@@ -2054,7 +2077,7 @@ function closeEmergency(){
             const progress = p.life / p.maxLife
             const alpha = p.opacity * Math.sin(progress * Math.PI)
 
-            const color = window.currentMistColor || { r: 255, g: 255, b: 255 };
+            const color = window.currentMistColor || { r: 255, g: 206, b: 178 };
             ctx.beginPath()
             ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2)
             ctx.fillStyle = `rgba(${color.r}, ${color.g}, ${color.b}, ${alpha})`
@@ -2064,8 +2087,8 @@ function closeEmergency(){
         // ── Custom white ball cursor glow ──
         if (mouseX >= 0 && mouseY >= 0) {
             const glow = ctx.createRadialGradient(mouseX, mouseY, 0, mouseX, mouseY, 12)
-            glow.addColorStop(0, "rgba(255, 255, 255, 0.15)")
-            glow.addColorStop(1, "rgba(255, 255, 255, 0)")
+            glow.addColorStop(0, "rgba(255, 190, 150, 0.2)")
+            glow.addColorStop(1, "rgba(255, 190, 150, 0)")
             ctx.beginPath()
             ctx.arc(mouseX, mouseY, 12, 0, Math.PI * 2)
             ctx.fillStyle = glow
@@ -2187,9 +2210,9 @@ async function loadMoodLogs() {
 
             html += `<div class="mood-log-row">
                 <span class="text-on-surface-variant/70">${date}</span>
-                <span class="text-on-surface/90 truncate">${text}</span>
+                <span class="text-on-surface/90 truncate">${escapeHtml(text)}</span>
                 ${scoreDisplay}
-                <span class="text-on-surface-variant/80 capitalize">${emotion}</span>
+                <span class="text-on-surface-variant/80 capitalize">${escapeHtml(emotion)}</span>
             </div>`;
         });
 
@@ -2214,10 +2237,8 @@ async function clearMoodLogs() {
             showToast("Mood logs and chat history cleared.");
             
             // Clear chat display list in UI if present
-            const chatMessagesContainer = document.getElementById("chatMessages");
-            if (chatMessagesContainer) {
-                chatMessagesContainer.innerHTML = "";
-            }
+            if (chat) chat.replaceChildren();
+            showWellbeing(null);
             
             // Reload logs view to show empty state
             loadMoodLogs();
@@ -2290,6 +2311,11 @@ async function loadAnalytics(days = 30) {
             wellbeingChart.destroy();
         }
 
+        // Warm Dusk theme: chart text uses the app font
+        if (window.Chart && Chart.defaults && Chart.defaults.font) {
+            Chart.defaults.font.family = "Outfit, system-ui, sans-serif";
+        }
+
         wellbeingChart = new Chart(ctx, {
             type: "line",
             data: {
@@ -2297,14 +2323,27 @@ async function loadAnalytics(days = 30) {
                 datasets: [{
                     label: "Wellbeing Score",
                     data: scores,
-                    borderColor: "rgba(255, 255, 255, 0.8)",
-                    backgroundColor: "rgba(255, 255, 255, 0.05)",
-                    borderWidth: 2,
+                    borderColor: (c) => {
+                        const a = c.chart.chartArea;
+                        if (!a) return "#ffb488";
+                        const g = c.chart.ctx.createLinearGradient(a.left, 0, a.right, 0);
+                        g.addColorStop(0, "#b16cff"); g.addColorStop(0.5, "#ff6f9f"); g.addColorStop(1, "#ffb488");
+                        return g;
+                    },
+                    backgroundColor: (c) => {
+                        const a = c.chart.chartArea;
+                        if (!a) return "rgba(255, 180, 136, 0.14)";
+                        const g = c.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom);
+                        g.addColorStop(0, "rgba(255, 150, 130, 0.32)"); g.addColorStop(1, "rgba(177, 108, 255, 0)");
+                        return g;
+                    },
+                    borderWidth: 3,
                     fill: true,
                     tension: 0.4,
-                    pointBackgroundColor: "#ffffff",
-                    pointBorderColor: "rgba(255,255,255,0.3)",
-                    pointRadius: 4,
+                    pointBackgroundColor: "#fff6ee",
+                    pointBorderColor: "#ff9a8a",
+                    pointBorderWidth: 2,
+                    pointRadius: 3.5,
                     pointHoverRadius: 6,
                 }]
             },
@@ -2314,25 +2353,25 @@ async function loadAnalytics(days = 30) {
                 plugins: {
                     legend: { display: false },
                     tooltip: {
-                        backgroundColor: "rgba(20,20,20,0.9)",
-                        titleColor: "#fff",
-                        bodyColor: "#ccc",
-                        borderColor: "rgba(255,255,255,0.1)",
+                        backgroundColor: "rgba(42,24,54,0.96)",
+                        titleColor: "#fff6ee",
+                        bodyColor: "rgba(255,240,230,0.8)",
+                        borderColor: "rgba(255,255,255,0.14)",
                         borderWidth: 1,
-                        cornerRadius: 8,
+                        cornerRadius: 12,
                         padding: 12,
                     }
                 },
                 scales: {
                     x: {
-                        grid: { color: "rgba(255,255,255,0.04)" },
-                        ticks: { color: "rgba(190,190,190,0.75)", font: { size: 10 } },
+                        grid: { color: "rgba(255,240,230,0.07)" },
+                        ticks: { color: "rgba(255,240,230,0.6)", font: { size: 11 } },
                     },
                     y: {
                         min: 0,
                         max: 100,
-                        grid: { color: "rgba(255,255,255,0.04)" },
-                        ticks: { color: "rgba(190,190,190,0.75)", font: { size: 10 }, stepSize: 25 },
+                        grid: { color: "rgba(255,240,230,0.07)" },
+                        ticks: { color: "rgba(255,240,230,0.6)", font: { size: 11 }, stepSize: 25 },
                     }
                 },
                 interaction: { intersect: false, mode: "index" },
@@ -2455,14 +2494,14 @@ async function loadCommunityPosts() {
         container.innerHTML = posts.map(post => {
             const time = post.timestamp ? new Date(post.timestamp + "Z").toLocaleDateString("en-IN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
             const moodEmoji = { happy: "😊", calm: "😌", sad: "😢", anxious: "😰", grateful: "🙏", hopeful: "🌟" };
-            const tagHtml = post.mood_tag ? `<span class="community-mood-tag">${moodEmoji[post.mood_tag] || ""} ${post.mood_tag}</span>` : "";
+            const tagHtml = post.mood_tag ? `<span class="community-mood-tag">${moodEmoji[post.mood_tag] || ""} ${escapeHtml(post.mood_tag)}</span>` : "";
 
             return `<div class="community-card">
                 <div class="flex items-center justify-between mb-2">
-                    <span class="text-xs font-semibold text-white/90">${post.alias || "Anonymous"}</span>
+                    <span class="text-xs font-semibold text-white/90">${escapeHtml(post.alias || "Anonymous")}</span>
                     <span class="text-[10px] text-on-surface-variant/50">${time}</span>
                 </div>
-                <p class="text-sm text-on-surface-variant/90 leading-relaxed">${post.content}</p>
+                <p class="text-sm text-on-surface-variant/90 leading-relaxed">${escapeHtml(post.content)}</p>
                 ${tagHtml ? `<div class="mt-3">${tagHtml}</div>` : ""}
             </div>`;
         }).join("");
@@ -2538,6 +2577,44 @@ const breathingTimer = document.getElementById("breathingTimer");
 let breathingInterval = null;
 let breathingActive = false;
 
+// How the user feels, asked directly before and after. (The chat score cannot
+// change during a session, so comparing it with itself said nothing.)
+const breathingRating = document.getElementById("breathingRating");
+const breathingRatingLabel = document.getElementById("breathingRatingLabel");
+const breathingRatingInput = document.getElementById("breathingRatingInput");
+const saveBreathingBtn = document.getElementById("saveBreathingBtn");
+let finishedSession = null;
+
+function askBreathingRating(question) {
+    if (breathingRatingLabel) breathingRatingLabel.textContent = question;
+    if (breathingRating) breathingRating.classList.remove("hidden");
+}
+
+function logBreathingSession(ratingAfter) {
+    if (!finishedSession) return;
+    const session = finishedSession;
+    finishedSession = null;
+    fetch("/api/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_type: "Breathing", ...session, wellbeing_after: ratingAfter })
+    }).then(res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        showToast("Breathing session saved.");
+    }).catch(e => {
+        console.error("Session log failed:", e);
+        showToast("Your session could not be saved.");
+    });
+}
+
+if (saveBreathingBtn) {
+    saveBreathingBtn.addEventListener("click", () => {
+        logBreathingSession(Number(breathingRatingInput.value));
+        breathingOverlay.classList.add("hidden");
+        resetBreathing();
+    });
+}
+
 if (startSessionBtn) {
     startSessionBtn.addEventListener("click", () => {
         if (breathingOverlay) breathingOverlay.classList.remove("hidden");
@@ -2547,6 +2624,7 @@ if (startSessionBtn) {
 
 if (closeBreathingBtn) {
     closeBreathingBtn.addEventListener("click", () => {
+        logBreathingSession(null); // finished, but left without rating
         stopBreathing();
         if (breathingOverlay) breathingOverlay.classList.add("hidden");
     });
@@ -2567,6 +2645,9 @@ function resetBreathing() {
     if (breathingPhase) breathingPhase.textContent = "Get Ready";
     if (breathingTimer) breathingTimer.textContent = "Press start to begin";
     if (startBreathingBtn) startBreathingBtn.classList.remove("hidden");
+    if (saveBreathingBtn) saveBreathingBtn.classList.add("hidden");
+    if (breathingRatingInput) breathingRatingInput.value = 50;
+    askBreathingRating("How do you feel right now?");
 }
 
 function stopBreathing() {
@@ -2581,8 +2662,8 @@ async function runBreathingSession() {
     const phaseDuration = 4000; // 4 seconds per phase
     let currentCycle = 0;
 
-    // Record wellbeing before
-    const scoreBefore = parseInt(document.getElementById("wellbeingScore")?.textContent) || null;
+    const ratingBefore = breathingRatingInput ? Number(breathingRatingInput.value) : null;
+    if (breathingRating) breathingRating.classList.add("hidden");
     const startTime = Date.now();
 
     function runCycle() {
@@ -2593,26 +2674,12 @@ async function runBreathingSession() {
             if (breathingPhase) breathingPhase.textContent = "Session Complete ✓";
             if (breathingTimer) breathingTimer.textContent = "Great job! Take a moment.";
 
-            // Log session
-            const duration = Math.round((Date.now() - startTime) / 1000);
-            const scoreAfter = parseInt(document.getElementById("wellbeingScore")?.textContent) || null;
-            fetch("/api/sessions", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    session_type: "Breathing",
-                    duration_seconds: duration,
-                    wellbeing_before: scoreBefore,
-                    wellbeing_after: scoreAfter,
-                })
-            }).catch(e => console.error("Session log failed:", e));
-
-            showToast("Breathing session completed. Session logged.");
-
-            setTimeout(() => {
-                if (breathingOverlay) breathingOverlay.classList.add("hidden");
-                resetBreathing();
-            }, 3000);
+            finishedSession = {
+                duration_seconds: Math.round((Date.now() - startTime) / 1000),
+                wellbeing_before: ratingBefore,
+            };
+            askBreathingRating("And how do you feel now?");
+            if (saveBreathingBtn) saveBreathingBtn.classList.remove("hidden");
             return;
         }
 

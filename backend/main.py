@@ -1,142 +1,90 @@
-import sys
 import os
+import secrets
+import sys
+import threading
+from contextlib import asynccontextmanager
+from typing import Literal, Optional
+
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from fastapi import FastAPI, Request, UploadFile, File, Depends, HTTPException
-from fastapi.staticfiles import StaticFiles
+from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
-from pydantic import BaseModel
-from typing import Optional
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 from starlette.middleware.sessions import SessionMiddleware
-from datetime import datetime
-import requests
-import subprocess
+
 import camera_stream
-
-from spotify_service import (
-    search_track,
-    get_recommendations_by_mood,
-    auth_manager,
-    get_valid_token
+import spotify_service
+from ai_voice import synthesize_speech
+from auth import (
+    forget_logins,
+    load_session_secret,
+    log_user_login,
+    require_auth,
+    verify_google_token,
 )
-
-from llm_response import (
-    detect_crisis_intent,
-    generate_support_message,
-    calculate_wellbeing,
-    generate_music_query,
-    detect_music_intent,
-    generate_agent_response,
-)
-
-from text_emotion import detect_text_emotion
-from mental_state import calculate_stress_score
-
-from conversation_memory import (
-    add_user_message,
-    add_assistant_message,
-    get_history,
-    message_count,
-    set_score,
-    get_score,
-    clear_memory,
-)
-
+from chat_service import process_turn
+from conversation_memory import clear_memory, get_score
+from backup import Backup
 from database import (
-    init_db,
-    upsert_user,
-    get_chat_history as db_get_chat_history,
-    get_mood_logs,
-    get_analytics_data,
-    log_session,
-    get_user_sessions,
-    create_community_post,
-    get_community_posts,
+    DB_PATH,
     clear_chat_history,
+    create_community_post,
+    delete_user_data,
+    get_analytics_data,
+    get_chat_history as db_get_chat_history,
+    get_community_posts,
+    get_mood_logs,
+    get_user_sessions,
+    init_db,
+    log_session,
+    upsert_user,
 )
+from llm_response import generate_agent_response, generate_support_message
+from mental_state import calculate_stress_score
+from text_emotion import preload_text_model
+from voice_emotion import SpeechServiceError, transcribe_audio
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 FRONTEND_DIR = os.path.abspath(os.path.join(BASE_DIR, "..", "frontend"))
 
+MAX_AUDIO_BYTES = 10 * 1024 * 1024
+MAX_FRAME_CHARS = 4 * 1024 * 1024
+
 # ================= INIT =================
 
-app = FastAPI()
+backup = Backup(DB_PATH, os.getenv("BACKUP_DIR"))
 
-# Add Session Middleware
-session_secret = os.getenv("SESSION_SECRET_KEY", "moodify-secret-key-super-secure-12345")
-app.add_middleware(SessionMiddleware, secret_key=session_secret)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    backup.restore()
+    init_db()
+    backup.start()
+    # Takes ~30s. Doing it in the background keeps startup fast and spares the
+    # first person to chat from waiting for it.
+    threading.Thread(target=preload_text_model, daemon=True).start()
+    yield
+    backup.stop()
+
+
+app = FastAPI(lifespan=lifespan)
+
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=load_session_secret(),
+    # Turn on wherever the site is served over HTTPS
+    https_only=os.getenv("COOKIE_SECURE", "").lower() in ("1", "true", "yes"),
+)
 
 app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
 
 
-# ================= AUTH SYSTEM =================
+# ================= AUTH =================
 
 class GoogleLoginInput(BaseModel):
-    credential: str
+    credential: str = Field(max_length=8192)
 
-def require_auth(request: Request):
-    if not request.session.get("user"):
-        raise HTTPException(status_code=401, detail="Unauthorized")
-    return request.session.get("user")
-
-import csv
-
-def get_location_from_ip(ip: str):
-    """Perform GeoIP lookup to find city, region, and country."""
-    if not ip or ip in ("127.0.0.1", "localhost", "::1"):
-        return "Delhi, India (Localhost Test)"
-    try:
-        # Using free GeoIP lookup API
-        res = requests.get(f"http://ip-api.com/json/{ip}", timeout=3)
-        if res.status_code == 200:
-            data = res.json()
-            if data.get("status") == "success":
-                city = data.get("city", "Unknown City")
-                region = data.get("regionName", "Unknown Region")
-                country = data.get("country", "Unknown Country")
-                return f"{city}, {region}, {country}"
-    except Exception as e:
-        print(f"[GeoIP Warning] Location lookup failed: {e}")
-    return "Unknown Location"
-
-def log_user_login(email: str, name: str, ip: str):
-    """Log user details to a local CSV backup and sync to Google Sheets via Web App URL."""
-    login_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    location = get_location_from_ip(ip)
-    
-    # 1. Local CSV Backup
-    csv_file_path = os.getenv("LOGINS_CSV_PATH", os.path.join(BASE_DIR, "..", "user_logins.csv"))
-    file_exists = os.path.exists(csv_file_path)
-    try:
-        with open(csv_file_path, mode="a", newline="", encoding="utf-8") as f:
-            writer = csv.writer(f)
-            if not file_exists:
-                writer.writerow(["Name", "Email", "Login Time", "Location", "IP Address"])
-            writer.writerow([name, email, login_time, location, ip])
-        print(f"[Local Log] Successfully logged login for {name} to user_logins.csv")
-    except Exception as e:
-        print(f"[Local Log Error] Failed to write to local CSV: {e}")
-        
-    # 2. Sync to Google Sheets via Web App URL if configured
-    webapp_url = os.getenv("GOOGLE_SHEET_WEBAPP_URL")
-    if webapp_url:
-        try:
-            payload = {
-                "name": name,
-                "email": email,
-                "time": login_time,
-                "location": location,
-                "ip": ip
-            }
-            res = requests.post(webapp_url, json=payload, timeout=5)
-            if res.status_code == 200:
-                print(f"[Google Sheets Sync] Successfully synced login for {name} to Google Sheets")
-            else:
-                print(f"[Google Sheets Sync Warning] Webapp returned status code {res.status_code}: {res.text}")
-        except Exception as e:
-            print(f"[Google Sheets Sync Error] Sync request failed: {e}")
-    else:
-        print("[Google Sheets Sync] GOOGLE_SHEET_WEBAPP_URL not configured in .env. Skipping cloud sync.")
 
 @app.get("/api/auth/status")
 def auth_status(request: Request):
@@ -146,49 +94,16 @@ def auth_status(request: Request):
         return {"logged_in": True, "user": user, "google_client_id": google_client_id}
     return {"logged_in": False, "google_client_id": google_client_id}
 
+
 @app.post("/api/auth/google")
-def auth_google(data: GoogleLoginInput, request: Request):
-    token = data.credential
-    user_info = None
-    
-    if token == "mock_guest_token":
-        user_info = {
-            "email": "sarveshkyadav18@gmail.com",
-            "name": "Sarvesh Yadav",
-            "picture": ""
-        }
-    else:
-        # Verify token with Google's tokeninfo
-        try:
-            try:
-                res = requests.get(f"https://oauth2.googleapis.com/tokeninfo?id_token={token}", timeout=5)
-            except requests.exceptions.SSLError:
-                res = requests.get(f"https://oauth2.googleapis.com/tokeninfo?id_token={token}", timeout=5, verify=False)
-                
-            if res.status_code == 200:
-                payload = res.json()
-                user_info = {
-                    "email": payload.get("email"),
-                    "name": payload.get("name", payload.get("email")),
-                    "picture": payload.get("picture", "")
-                }
-            else:
-                print("[Auth Error] Google tokeninfo failed:", res.text)
-        except Exception as e:
-            print("[Auth Error] Exception during verification:", e)
-            
-    if not user_info:
-        raise HTTPException(status_code=400, detail="Invalid Google token")
-            
-    request.session["user"] = user_info
-    client_ip = request.client.host if request.client else "unknown"
-    log_user_login(user_info["email"], user_info["name"], client_ip)
-    # Upsert user in SQLite database
-    try:
-        upsert_user(user_info["email"], user_info["name"], user_info.get("picture", ""))
-    except Exception as e:
-        print(f"[DB Warning] Failed to upsert user: {e}")
-    return {"status": "success", "user": user_info}
+def auth_google(data: GoogleLoginInput, request: Request, background: BackgroundTasks):
+    user = verify_google_token(data.credential)
+    upsert_user(user["email"], user["name"], user["picture"])
+    request.session.clear()
+    request.session["user"] = user
+    background.add_task(log_user_login, user["email"], user["name"])
+    return {"status": "success", "user": user}
+
 
 @app.post("/api/auth/logout")
 def auth_logout(request: Request):
@@ -196,131 +111,97 @@ def auth_logout(request: Request):
     return {"status": "success"}
 
 
+@app.delete("/api/account")
+def delete_account(request: Request, user: dict = Depends(require_auth)):
+    """Permanently delete everything stored about the signed-in user."""
+    email = user["email"]
+    delete_user_data(email)
+    clear_memory(email)
+    camera_stream.clear_state(email)
+    forget_logins(email)
+    backup.forget_deleted()
+    request.session.clear()
+    return {"status": "success"}
+
+
 # ================= ROOT =================
 
 @app.get("/")
+def serve_landing():
+    return FileResponse(os.path.join(FRONTEND_DIR, "landing.html"))
+
+
+@app.get("/app")
 def serve_ui():
     return FileResponse(os.path.join(FRONTEND_DIR, "index.html"))
+
+
+@app.get("/privacy")
+def serve_privacy():
+    return FileResponse(os.path.join(FRONTEND_DIR, "privacy.html"))
 
 
 # ================= TEXT CHAT =================
 
 class TextInput(BaseModel):
-    text: str
+    text: str = Field(max_length=4000)
 
 
 @app.post("/analyze-text/")
 def analyze_text(data: TextInput, user: dict = Depends(require_auth)):
-
-    user_text = data.text.strip()
-    user_email = user.get("email")
-
-    if not user_text:
+    text = data.text.strip()
+    if not text:
         return {
             "support_message": "Tell me what's on your mind.",
-            "wellbeing_score": "Calculating...",
+            "wellbeing_score": get_score(user["email"]),
             "risk_level": "LOW",
         }
-
-    # 1. Fetch previous history (excluding current turn)
-    history = get_history(user_email=user_email)
-
-    # 2. Call unified agent
-    response = generate_agent_response(user_text, history)
-
-    # 3. Detect user's text emotion
-    user_emotion = detect_text_emotion(user_text)
-
-    # 4. Wellbeing calculation & smoothing
-    score = response.get("wellbeing_score")
-    previous_score = get_score(user_email=user_email)
-
-    if score is not None:
-        if previous_score is None:
-            set_score(score, user_email=user_email)
-            wellbeing = score
-        else:
-            smooth_score = int(previous_score * 0.7 + score * 0.3)
-            set_score(smooth_score, user_email=user_email)
-            wellbeing = smooth_score
-    else:
-        wellbeing = previous_score or 50
-
-    # 5. Store user message in memory & DB with wellbeing score and detected emotion
-    add_user_message(user_text, user_email=user_email, wellbeing_score=wellbeing, detected_emotion=user_emotion)
-
-    # 6. Store assistant's message in memory & DB
-    reply = response.get("reply", "")
-    add_assistant_message(reply, user_email=user_email)
-
-    # Extract risk level and commands
-    risk = response.get("risk_level", "LOW")
-    command = response.get("command", "none")
-    music_query = response.get("music_query", None)
-
-    if command == "none":
-        command = None
-
+    turn = process_turn(user["email"], text)
     return {
-        "support_message": reply,
-        "music_query": music_query,
-        "command": command,
-        "wellbeing_score": wellbeing,
-        "risk_level": risk,
+        "support_message": turn["reply"],
+        "music_query": turn["music_query"],
+        "command": turn["command"],
+        "wellbeing_score": turn["wellbeing_score"],
+        "risk_level": turn["risk_level"],
     }
 
 
 # ================= FACE SUPPORT =================
 
 class FaceEmotionInput(BaseModel):
-    emotion: str
+    emotion: Literal["angry", "disgust", "fear", "happy", "sad", "surprise", "neutral"]
 
 
 @app.post("/face-support/")
 def face_support(data: FaceEmotionInput, user: dict = Depends(require_auth)):
-
-    face_emotion = data.emotion
-    text_emotion = "neutral"
-
-    score, risk = calculate_stress_score(text_emotion, face_emotion)
-
-    support_message = generate_support_message(
-        f"I am feeling {face_emotion}",
-        face_emotion
-    )
-
+    score, risk = calculate_stress_score("neutral", data.emotion)
     return {
-        "detected_emotion": face_emotion,
+        "detected_emotion": data.emotion,
         "wellbeing_score": score,
         "risk_level": risk,
-        "support_message": support_message,
+        "support_message": generate_support_message(data.emotion) or "I'm here. Tell me what's going on.",
     }
 
 
 # ================= CAMERA =================
 
 class FrameInput(BaseModel):
-    image: str
+    image: str = Field(max_length=MAX_FRAME_CHARS)
+
 
 @app.post("/analyze-frame/")
 def analyze_frame(data: FrameInput, user: dict = Depends(require_auth)):
-    # Only processes 1 fps internally to avoid lag
-    emotion = camera_stream.analyze_base64_frame(data.image)
-    
-    # State tracking
-    current_state = camera_stream.get_state()
-    
-    if emotion != current_state["emotion"] and emotion != "Detecting...":
-        score, risk = calculate_stress_score("neutral", emotion)
-        msg = generate_support_message(f"I am feeling {emotion}", emotion)
-        camera_stream.update_state(score, risk, msg)
-        
-    return camera_stream.get_state()
+    email = user["email"]
+    new_emotion = camera_stream.analyze_base64_frame(email, data.image)
+    if new_emotion:
+        score, risk = calculate_stress_score("neutral", new_emotion)
+        camera_stream.update_state(email, score, risk, generate_support_message(new_emotion))
+    return camera_stream.get_state(email)
 
 
 @app.get("/camera-state")
 def get_camera_state(user: dict = Depends(require_auth)):
-    return camera_stream.get_state()
+    return camera_stream.get_state(user["email"])
 
 
 @app.get("/stop-camera")
@@ -330,119 +211,38 @@ def stop_camera(user: dict = Depends(require_auth)):
 
 # ================= VOICE =================
 
-import tempfile
-from static_ffmpeg import run
-ffmpeg_bin, _ = run.get_or_fetch_platform_executables_else_raise()
-
+# A plain `def`, so FastAPI runs this slow work in a thread instead of
+# freezing every other user's requests.
 @app.post("/analyze-audio/")
-async def analyze_audio(audio: UploadFile = File(...), user: dict = Depends(require_auth)):
-    
-    fd, path = tempfile.mkstemp(suffix=".webm")
-    wav_path = path[:-5] + ".wav"
+def analyze_audio(audio: UploadFile = File(...), user: dict = Depends(require_auth)):
+    data = audio.file.read(MAX_AUDIO_BYTES + 1)
+    if len(data) > MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=413, detail="Recording is too long")
+
+    turn = {"command": None, "music_query": None, "risk_level": "UNKNOWN",
+            "wellbeing_score": get_score(user["email"])}
+    text = ""
     try:
-        with os.fdopen(fd, 'wb') as f:
-            content = await audio.read()
-            print(f"[Audio Endpoint] Received {len(content)} bytes of audio input")
-            f.write(content)
-            
-        # Convert webm to wav because SpeechRecognition requires PCM WAV
-        result = subprocess.run(
-            [ffmpeg_bin, "-y", "-i", path, "-ac", "1", "-ar", "16000", wav_path],
-            stdout=subprocess.PIPE, 
-            stderr=subprocess.PIPE
-        )
-        if result.returncode != 0:
-            print("[Audio Endpoint] FFmpeg conversion failed:")
-            print("FFmpeg error:", result.stderr.decode('utf-8', errors='ignore'))
-        else:
-            if os.path.exists(wav_path):
-                print(f"[Audio Endpoint] FFmpeg conversion succeeded. WAV size: {os.path.getsize(wav_path)} bytes")
-            else:
-                print(f"[Audio Endpoint] FFmpeg returned 0, but WAV file does not exist at {wav_path}")
-            
-        from voice_emotion import speech_to_text
-        text = speech_to_text(wav_path)
-        print(f"[Audio Endpoint] Speech-to-text recognized text: '{text}'")
-        
-        user_email = user.get("email")
-        command = None
-        music_query = None
+        text = transcribe_audio(data)
+    except SpeechServiceError as e:
+        print("[Voice] Speech service failed:", e)
+        turn["reply"] = "My hearing is down right now. That's on me. Please type your message instead."
+    else:
         if text:
-            # Fetch previous history (excluding current turn)
-            history = get_history(user_email=user_email)
-
-            # Call unified agent
-            response = generate_agent_response(text, history)
-            
-            # Detect user's text emotion
-            user_emotion = detect_text_emotion(text)
-
-            # Wellbeing calculation & smoothing
-            score = response.get("wellbeing_score")
-            previous_score = get_score(user_email=user_email)
-
-            if score is not None:
-                if previous_score is None:
-                    set_score(score, user_email=user_email)
-                    wellbeing = score
-                else:
-                    smooth_score = int(previous_score * 0.7 + score * 0.3)
-                    set_score(smooth_score, user_email=user_email)
-                    wellbeing = smooth_score
-            else:
-                wellbeing = previous_score or 50
-
-            # Store user message in memory & DB with wellbeing score and detected emotion
-            add_user_message(text, user_email=user_email, wellbeing_score=wellbeing, detected_emotion=user_emotion)
-            
-            # Store assistant's message in memory & DB
-            reply = response.get("reply", "")
-            add_assistant_message(reply, user_email=user_email)
-            
-            command = response.get("command", "none")
-            music_query = response.get("music_query", None)
-            
-            if command == "none":
-                command = None
+            turn = process_turn(user["email"], text)
         else:
-            text = ""
-            reply = "I couldn't catch that, could you please repeat?"
-            
-        # Generate Edge TTS audio
-        import base64
-        from ai_voice import _save_audio
-        fd2, speech_path = tempfile.mkstemp(suffix=".mp3")
-        os.close(fd2)
-        try:
-            await _save_audio(reply, speech_path)
-            with open(speech_path, "rb") as bf:
-                audio_b64 = base64.b64encode(bf.read()).decode("utf-8")
-        except Exception as tts_err:
-            print("TTS error:", tts_err)
-            audio_b64 = ""
-        finally:
-            if os.path.exists(speech_path):
-                os.remove(speech_path)
-                
-        return {
-            "text": text,
-            "reply": reply,
-            "audio_b64": audio_b64,
-            "command": command,
-            "music_query": music_query
-        }
-            
-    except Exception as e:
-        print("Audio error:", e)
-        import traceback
-        traceback.print_exc()
-    finally:
-        if os.path.exists(path):
-            os.remove(path)
-        if os.path.exists(wav_path):
-            os.remove(wav_path)
-            
-    return {"text": "", "reply": "I couldn't catch that, could you please repeat?", "audio_b64": ""}
+            turn["reply"] = "I couldn't catch that, could you please repeat?"
+
+    return {
+        "text": text,
+        "reply": turn["reply"],
+        "audio_b64": synthesize_speech(turn["reply"]),
+        "command": turn["command"],
+        "music_query": turn["music_query"],
+        "wellbeing_score": turn["wellbeing_score"],
+        "risk_level": turn["risk_level"],
+    }
+
 
 @app.get("/stop-voice")
 def stop_voice(user: dict = Depends(require_auth)):
@@ -471,29 +271,14 @@ def initial_score(user: dict = Depends(require_auth)):
 
 @app.get("/welcome")
 def welcome(user: dict = Depends(require_auth)):
-    username = user.get("name", "User")
-    prompt = f"System directive: The user has successfully logged in. Their name is {username}. Greet them by their name, introducing yourself as MOODIFY.ai in your signature tough-love, direct, critical style, asking what is on their mind."
-    response = generate_agent_response(prompt, [])
-    greeting = response.get("reply", f"Hello {username}, I am MOODIFY.ai. What is on your mind today?")
-    return {"message": greeting}
-
-
-
-# ================= STARTUP =================
-
-@app.on_event("startup")
-def startup_event():
-    # Initialize SQLite database tables
-    try:
-        init_db()
-    except Exception as e:
-        print(f"[DB Error] Failed to initialize database: {e}")
-    # Warm up LLM
-    try:
-        generate_support_message("hello", "neutral")
-        print("[OK] MOODIFY.ai LLM warmed up")
-    except Exception:
-        print("[WARN] Warmup skipped")
+    name = user.get("name", "there")
+    response = generate_agent_response(
+        f"System directive: The user has just signed in. Their name is {name}. Greet them by name, "
+        "introduce yourself as MOODIFY.ai in one line, direct but warm, and ask what is on their mind.", []
+    )
+    if response["ok"]:
+        return {"message": response["reply"]}
+    return {"message": f"Hello {name}, I am MOODIFY.ai. What is on your mind today?"}
 
 
 # ================= HEALTH =================
@@ -504,73 +289,63 @@ def chat(user: dict = Depends(require_auth)):
 
 
 
-# ================= SPOTIFY LOGIN =================
+# ================= SPOTIFY =================
 
 @app.get("/spotify-login")
-def spotify_login(user: dict = Depends(require_auth)):
+def spotify_login(request: Request, user: dict = Depends(require_auth)):
+    # `state` proves that the callback belongs to a login this user started
+    state = secrets.token_urlsafe(24)
+    try:
+        url = spotify_service.get_authorize_url(user["email"], state)
+    except spotify_service.SpotifyOauthError as e:
+        print("[Spotify] Not configured:", e)
+        raise HTTPException(status_code=503, detail="Spotify is not configured")
+    request.session["spotify_state"] = state
+    return RedirectResponse(url)
 
-    auth_url = auth_manager.get_authorize_url()
-
-    return RedirectResponse(auth_url)
-
-
-# ================= SPOTIFY CALLBACK =================
 
 @app.get("/callback")
-def spotify_callback(request: Request, user: dict = Depends(require_auth)):
+def spotify_callback(
+    request: Request, code: str = "", state: str = "", user: dict = Depends(require_auth)
+):
+    expected = request.session.pop("spotify_state", None)
+    if not code or not expected or not secrets.compare_digest(state.encode(), expected.encode()):
+        return RedirectResponse("/app?spotify=failed")
+    try:
+        spotify_service.connect(user["email"], code)
+    except Exception as e:
+        print("[Spotify] Connection failed:", e)
+        return RedirectResponse("/app?spotify=failed")
+    return RedirectResponse("/app")
 
-    code = request.query_params.get("code")
-
-    if not code:
-        return {"error": "Spotify authorization failed"}
-
-    auth_manager.get_access_token(code)
-
-    return RedirectResponse("/")
-
-
-# ================= GET TOKEN =================
 
 @app.get("/spotify-token")
 def spotify_token(user: dict = Depends(require_auth)):
+    token = spotify_service.get_valid_token(user["email"])
+    return {"token": token} if token else {"error": "Not authenticated"}
 
-    token = get_valid_token()
-
-    if not token:
-        return {"error": "Not authenticated"}
-
-    return {"token": token}
-
-
-# ================= SEARCH =================
 
 @app.get("/spotify-search")
 def spotify_search(query: str, user: dict = Depends(require_auth)):
+    return spotify_service.search_track(user["email"], query)
 
-    tracks = search_track(query)
 
-    return [
-        {
-            "name": t["name"],
-            "artist": t["artists"][0]["name"],
-            "uri": t["uri"],
-            "image": t["album"]["images"][0]["url"]
-        }
-        for t in tracks
-    ]
+@app.get("/spotify-recommend")
+def spotify_recommend(mood: str, user: dict = Depends(require_auth)):
+    return spotify_service.get_recommendations_by_mood(user["email"], mood)
 
 
 # ================= PERSISTENT DATA API =================
 
 class SessionInput(BaseModel):
-    session_type: str
-    duration_seconds: int
-    wellbeing_before: Optional[int] = None
-    wellbeing_after: Optional[int] = None
+    session_type: str = Field(max_length=50)
+    duration_seconds: int = Field(ge=0, le=86400)
+    wellbeing_before: Optional[int] = Field(None, ge=0, le=100)
+    wellbeing_after: Optional[int] = Field(None, ge=0, le=100)
 
 class CommunityPostInput(BaseModel):
-    content: str
-    mood_tag: Optional[str] = None
+    content: str = Field(max_length=1000)
+    mood_tag: Optional[Literal["happy", "calm", "sad", "anxious", "grateful", "hopeful"]] = None
 
 
 @app.get("/api/history")
@@ -677,21 +452,3 @@ def api_create_community_post(data: CommunityPostInput, user: dict = Depends(req
     except Exception as e:
         print(f"[API Error] POST /api/community/posts: {e}")
         raise HTTPException(status_code=500, detail="Failed to create post")
-
-
-# ================= RECOMMEND =================
-
-@app.get("/spotify-recommend")
-def spotify_recommend(mood: str, user: dict = Depends(require_auth)):
-
-    tracks = get_recommendations_by_mood(mood)
-
-    return [
-        {
-            "name": t["name"],
-            "artist": t["artists"][0]["name"],
-            "uri": t["uri"],
-            "image": t["album"]["images"][0]["url"]
-        }
-        for t in tracks
-    ]
