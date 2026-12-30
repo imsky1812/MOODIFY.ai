@@ -17,12 +17,23 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 _csv_lock = threading.Lock()
 
 
+# The default in earlier versions of this public repository, so everyone knows it
+_PUBLIC_SECRET = "moodify-secret-key-super-secure-12345"
+_MIN_SECRET_LENGTH = 32
+
+
 def load_session_secret() -> str:
     """Key that signs login cookies. Anyone who knows it can log in as anyone."""
-    secret = os.getenv("SESSION_SECRET_KEY")
-    if secret:
+    secret = os.getenv("SESSION_SECRET_KEY", "").strip()
+    if not secret:
+        problem = "is not set"
+    elif secret == _PUBLIC_SECRET:
+        problem = "is the old default, which is public"
+    elif len(secret) < _MIN_SECRET_LENGTH:
+        problem = f"is shorter than {_MIN_SECRET_LENGTH} characters"
+    else:
         return secret
-    print("[WARN] SESSION_SECRET_KEY is not set. Using a random one, "
+    print(f"[WARN] SESSION_SECRET_KEY {problem}. Using a random one instead, "
           "so everyone is signed out whenever the server restarts.")
     return secrets.token_urlsafe(48)
 

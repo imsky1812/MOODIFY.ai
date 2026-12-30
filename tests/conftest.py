@@ -18,8 +18,9 @@ os.environ.update(
     SPOTIFY_CLIENT_ID="spotify-id",
     SPOTIFY_CLIENT_SECRET="spotify-secret",
     SPOTIFY_REDIRECT_URI="http://127.0.0.1:8000/callback",
-    SESSION_SECRET_KEY="test-only-session-secret",
+    SESSION_SECRET_KEY="test-only-session-secret-0123456789abcdef",
     COOKIE_SECURE="",
+    BACKUP_DIR="",
     DATABASE_PATH=os.path.join(_TMP, "test.db"),
     LOGINS_CSV_PATH=os.path.join(_TMP, "logins.csv"),
 )

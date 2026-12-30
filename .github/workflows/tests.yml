@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version-file: .python-version
+          python-version: "3.11"
       # The tests replace the ML models with stubs, so skip gigabytes of downloads.
       - run: |
           grep -vE '^(--|torch|transformers|tokenizers|safetensors|huggingface_hub|deepface|tensorflow|tf-keras|retina-face|mtcnn|scipy|scikit-learn)' requirements.txt > light.txt

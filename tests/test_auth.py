@@ -52,6 +52,15 @@ def test_missing_session_secret_never_falls_back_to_a_known_value(monkeypatch):
     assert first != second and len(first) >= 32
 
 
+@pytest.mark.parametrize("bad", ["moodify-secret-key-super-secure-12345",
+                                 " moodify-secret-key-super-secure-12345\n", "short"])
+def test_public_or_weak_session_secret_is_refused_even_if_configured(monkeypatch, bad):
+    # The live site had the old default from the public code in its settings
+    monkeypatch.setenv("SESSION_SECRET_KEY", bad)
+    secret = main.load_session_secret()
+    assert secret.strip() != bad.strip() and len(secret) >= 32
+
+
 def test_cookie_signed_with_the_old_public_secret_is_rejected():
     payload = base64.b64encode(json.dumps({"user": {"email": "x@example.test"}}).encode())
     cookie = TimestampSigner("moodify-secret-key-super-secure-12345").sign(payload).decode()

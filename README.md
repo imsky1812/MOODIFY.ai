@@ -390,8 +390,18 @@ python -m pytest tests
 
 SQLite is a file. On hosts with temporary disks (Render's free plan, Hugging Face
 Spaces without persistent storage) **a restart or redeploy erases all users and
-chats**. Attach a persistent disk and point `DATABASE_PATH` and `LOGINS_CSV_PATH` at it,
-e.g. `DATABASE_PATH=/data/moodify.db`.
+chats**. There are two ways to prevent that:
+
+* **Hugging Face Spaces:** create a **private** Storage Bucket, attach it to the Space
+  at `/data` with read-write access, and set the variable `BACKUP_DIR=/data`. The app
+  saves a snapshot there within 30 seconds of a change and restores the newest one when
+  it starts. A crash can lose the last 30 seconds. Snapshots contain chats and Spotify
+  tokens, so never make the bucket public. Don't point `DATABASE_PATH` at a bucket:
+  SQLite needs file locking that mounted object storage doesn't promise.
+* **A real persistent disk** (such as Render's paid disks): point `DATABASE_PATH` and
+  `LOGINS_CSV_PATH` at it, e.g. `DATABASE_PATH=/data/moodify.db`.
+
+Run only one copy of the app at a time with either option.
 
 On any HTTPS deployment also set `SESSION_SECRET_KEY` and `COOKIE_SECURE=1`.
 

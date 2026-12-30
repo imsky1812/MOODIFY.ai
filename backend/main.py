@@ -25,7 +25,9 @@ from auth import (
 )
 from chat_service import process_turn
 from conversation_memory import clear_memory, get_score
+from backup import Backup
 from database import (
+    DB_PATH,
     clear_chat_history,
     create_community_post,
     delete_user_data,
@@ -51,13 +53,19 @@ MAX_FRAME_CHARS = 4 * 1024 * 1024
 
 # ================= INIT =================
 
+backup = Backup(DB_PATH, os.getenv("BACKUP_DIR"))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    backup.restore()
     init_db()
+    backup.start()
     # Takes ~30s. Doing it in the background keeps startup fast and spares the
     # first person to chat from waiting for it.
     threading.Thread(target=preload_text_model, daemon=True).start()
     yield
+    backup.stop()
 
 
 app = FastAPI(lifespan=lifespan)
@@ -111,6 +119,7 @@ def delete_account(request: Request, user: dict = Depends(require_auth)):
     clear_memory(email)
     camera_stream.clear_state(email)
     forget_logins(email)
+    backup.forget_deleted()
     request.session.clear()
     return {"status": "success"}
 
