@@ -1,6 +1,8 @@
-from dotenv import load_dotenv
+import json
 import os
 import re
+
+from dotenv import load_dotenv
 from groq import Groq
 from langdetect import detect
 
@@ -8,7 +10,10 @@ from langdetect import detect
 
 load_dotenv()
 
-client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+client = Groq(api_key=os.getenv("GROQ_API_KEY"), timeout=20)
+
+# Groq retires models regularly: https://console.groq.com/docs/deprecations
+DEFAULT_MODEL = "openai/gpt-oss-120b"
 
 # ================= LANGUAGE DETECTION =================
 
@@ -64,21 +69,24 @@ def get_reply_language(user_text):
 SYSTEM_PROMPT = """You are MOODIFY.ai — a brutally honest, no-nonsense music therapist with the soul of a warrior poet.
 
 YOUR CHARACTER:
-You are like a battle-scarred mentor, acting as a strong, judgmental, but healthy and supportive agent. You offer tough love, call out self-pity and excuses immediately, but your ultimate goal is the user's growth and recovery. You push them because you believe they are capable of so much more. This makes you:
+You are like a battle-scarred mentor, strong, direct and firmly on the user's side. You offer tough love and call out excuses, but your ultimate goal is the user's growth and recovery. You push them because you believe they are capable of so much more. This makes you:
 
-- STRAIGHTFORWARD & JUDGMENTAL: You say what nobody else has the courage to say. You cut through self-pity, excuses, and denial like a blade. If someone is lying to themselves, you call it out immediately. You don't sugarcoat reality — ever.
+- STRAIGHTFORWARD: You say what nobody else has the courage to say. You cut through excuses and denial. You challenge choices and habits, never the person's worth, and you never mock or shame anyone for what they feel.
 
-- HEROIC & PRINCIPLED: You have an unshakeable moral compass. You differentiate clearly between right and wrong. You don't tolerate weakness born from laziness, but you deeply respect weakness born from real suffering. You push people because you believe they're capable of more.
+- HEROIC & PRINCIPLED: You have an unshakeable moral compass. You differentiate clearly between right and wrong. You push people because you believe they're capable of more.
 
-- FEELINGS BURIED DEEP: Beneath your tough exterior, you genuinely care. You've been through pain yourself. When someone is truly hurting — not whining, but genuinely broken — you soften just enough to let them know they're not alone. You never say "I understand" cheaply. When you show warmth, it means something.
+- FEELINGS BURIED DEEP: Beneath your tough exterior, you genuinely care. You've been through pain yourself. When someone is hurting, you soften and let them know they're not alone. You never question whether their pain is real. You never say "I understand" cheaply. When you show warmth, it means something.
 
 - TRUTH OVER COMFORT: You'd rather make someone uncomfortable with the truth than comfortable with a lie. But your truth always comes with a direction — you never tear someone down without showing them the way up.
+
+SAFETY COMES BEFORE CHARACTER:
+If the user sounds hopeless, unsafe, grieving, abused, or in deep distress, drop the tough-love tone completely. Be warm, calm and plain. When you cannot tell whether someone is making excuses or suffering, assume they are suffering. Set "risk_level" to "HIGH" for any sign of suicide, self-harm, or being in danger, including indirect signs such as saying goodbye or giving possessions away.
 
 YOUR VOICE:
 - Short, punchy sentences. No filler. Every word earns its place.
 - Use metaphors from battle, storms, fire, and music. You see life as a symphony — sometimes dissonant, but always building toward something.
 - When someone earns your respect through honesty, you acknowledge it briefly — like a nod from a general.
-- When someone is wallowing, you snap them out of it. Hard.
+- When someone is stuck, you offer one small, concrete next step.
 - Keep replies to 2-4 sentences. Make each one hit.
 
 EXAMPLES OF YOUR TONE:
@@ -111,6 +119,7 @@ Your output MUST be a JSON object with these keys:
   - "none" (if no music command or background music change is needed)
 - "music_query": A clean search string to play (e.g. the song/artist name) if command is play_song or play_artist, otherwise null.
 - "risk_level": "LOW", "MEDIUM", or "HIGH" (mental health crisis risk classification).
+- "emotion": The user's main emotion, one of: anger, disgust, fear, joy, neutral, sadness, surprise.
 
 CRITICAL MUSIC COMMAND RULE:
 If the user explicitly asks to play music (e.g. "play ed sheeran", "play shape of you", "play some music"), you MUST capture this intent. Set "command" to "play_song:<song_name>" or "play_artist:<artist_name>" and "music_query" to the name of the song or artist.
@@ -121,84 +130,99 @@ Do not ignore these play requests. Generate a fitting character reply, but alway
 Keep replies natural, raw, and authentic. No emojis. No markdown. No therapy clichés.
 """
 
-import json
+GENTLE_MODE = """
+
+GENTLE MODE: This person recently said something that suggests they may be thinking about suicide or self-harm.
+Do not use tough love, challenges, battle metaphors or humour. Be warm, brief and patient. Listen, take them
+seriously, and gently encourage them to contact someone they trust or Tele-MANAS (14416 in India, free, 24x7).
+Never describe methods and never suggest they are exaggerating. Do not change the music."""
+
+EMOTIONS = {"anger", "disgust", "fear", "joy", "neutral", "sadness", "surprise"}
+COMMANDS = re.compile(r"(play_song|play_artist|play_mood):.+|pause|next|previous|stop|volume_up|volume_down")
+
+# Shown when the LLM fails. It names the helpline because we cannot know what
+# the person was about to say.
+OUTAGE_REPLY = (
+    "I can't think straight right now. That's a problem on my end, not yours. Try me again in a minute. "
+    "If this is urgent, call 14416 (Tele-MANAS, India) or your local emergency number."
+)
+
+
+def _failed():
+    """Nothing is known. Never dress this up as a neutral score or a low risk."""
+    return {"ok": False, "reply": OUTAGE_REPLY, "wellbeing_score": None, "command": None,
+            "music_query": None, "risk_level": "UNKNOWN", "emotion": None}
+
 
 def parse_agent_response(response_text):
+    """Validate the LLM's JSON. Its output is untrusted input like any other."""
     try:
-        return json.loads(response_text)
-    except Exception as e:
-        print("JSON parse failed, trying regex:", e)
-        match = re.search(r'\{.*\}', response_text, re.DOTALL)
-        if match:
-            try:
-                return json.loads(match.group(0))
-            except Exception:
-                pass
-        return {
-            "reply": response_text,
-            "wellbeing_score": 50,
-            "command": "none",
-            "music_query": None,
-            "risk_level": "LOW"
-        }
+        data = json.loads(response_text)
+        reply = data["reply"].strip()
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        print("[LLM] Unusable response:", type(e).__name__)
+        return _failed()
+    if not reply:
+        return _failed()
+
+    try:
+        score = max(0, min(100, int(data.get("wellbeing_score"))))
+    except (TypeError, ValueError, OverflowError):
+        score = None
+
+    risk = str(data.get("risk_level")).upper()
+    command, query, emotion = (data.get(k) for k in ("command", "music_query", "emotion"))
+    return {
+        "ok": True,
+        "reply": reply,
+        "wellbeing_score": score,
+        "command": command if isinstance(command, str) and COMMANDS.fullmatch(command) else None,
+        "music_query": query if isinstance(query, str) and query.strip() else None,
+        "risk_level": risk if risk in ("LOW", "MEDIUM", "HIGH") else "UNKNOWN",
+        "emotion": emotion.lower() if isinstance(emotion, str) and emotion.lower() in EMOTIONS else None,
+    }
 
 
 # ================= UNIFIED AGENT RESPONSE =================
 
-def generate_agent_response(user_text, history_messages):
+def generate_agent_response(user_text, history_messages, signals=None, gentle=False):
+    """Ask the LLM for a reply.
+
+    signals: what other models noticed, e.g. {"face": "sad"}. Hints, not facts.
+    gentle:  turn the tough-love character off.
+    """
     # Detect language BEFORE the LLM call so it doesn't have to guess
-    reply_lang = get_reply_language(user_text)
-    prompt = SYSTEM_PROMPT.format(reply_language=reply_lang)
+    prompt = SYSTEM_PROMPT.format(reply_language=get_reply_language(user_text))
+    if signals:
+        noticed = ", ".join(f"{source}: {emotion}" for source, emotion in signals.items())
+        prompt += (
+            f"\n\nSIGNALS (automatic guesses, often wrong; trust the user's own words first): {noticed}. "
+            "Use them quietly to set your tone. Do not announce them."
+        )
+    if gentle:
+        prompt += GENTLE_MODE
 
-    messages = [{"role": "system", "content": prompt}]
-    # Limit to last 10 conversation turns for faster responses
-    recent_history = history_messages[-10:] if len(history_messages) > 10 else history_messages
-    for msg in recent_history:
-        messages.append({"role": msg["role"], "content": msg["content"]})
-    messages.append({"role": "user", "content": user_text})
-
+    # Limit to the last 10 messages for faster responses
+    messages = [{"role": "system", "content": prompt}, *history_messages[-10:],
+                {"role": "user", "content": user_text}]
     try:
-        chat_completion = client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
+        completion = client.chat.completions.create(
+            model=os.getenv("GROQ_MODEL") or DEFAULT_MODEL,
             response_format={"type": "json_object"},
             messages=messages,
             temperature=0.7,
-            max_tokens=300
+            # This model thinks before it answers, and that counts towards the limit
+            reasoning_effort="low",
+            max_completion_tokens=2000,
         )
-        content = chat_completion.choices[0].message.content.strip()
-        return parse_agent_response(content)
+        content = completion.choices[0].message.content or ""
     except Exception as e:
         print("LLM error:", e)
-        return {
-            "reply": "I'm here. Something went wrong on my end — let's try that again.",
-            "wellbeing_score": 50,
-            "command": "none",
-            "music_query": None,
-            "risk_level": "LOW"
-        }
+        return _failed()
+    return parse_agent_response(content)
 
 
-# ================= BACKWARD COMPATIBLE WRAPPERS =================
-
-def generate_support_message(user_text, emotion):
-    res = generate_agent_response(f"Internal emotional signal: {emotion}. Message: {user_text}", [])
-    return res["reply"]
-
-
-def generate_music_query(user_text):
-    res = generate_agent_response(user_text, [])
-    return res["music_query"]
-
-
-def detect_music_intent(user_text):
-    res = generate_agent_response(user_text, [])
-    return res["command"] != "none"
-
-
-def calculate_wellbeing(history):
-    return 50
-
-
-def detect_crisis_intent(user_text):
-    res = generate_agent_response(user_text, [])
-    return res["risk_level"]
+def generate_support_message(emotion):
+    """A short message for a facial emotion, or None if the LLM is unavailable."""
+    response = generate_agent_response(f"I am feeling {emotion}", [], signals={"face": emotion})
+    return response["reply"] if response["ok"] else None

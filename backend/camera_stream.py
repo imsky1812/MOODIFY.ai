@@ -1,84 +1,105 @@
+"""Facial emotion from webcam frames, tracked separately for each user."""
+import base64
+import threading
+import time
+from collections import deque
+
 import cv2
 import numpy as np
-import base64
-from collections import deque
-import time
 
 EMOTION_SMOOTHING = 5
-emotion_history = deque(maxlen=EMOTION_SMOOTHING)
+MIN_INTERVAL = 0.5  # seconds between analyses per user, to save CPU
+DETECTING = "Detecting..."
 
-# State
-last_emotion = "Detecting..."
-wellbeing_score = "--"
-risk_level = "LOW"
-ai_message = "Detecting your emotion..."
-last_region = None
+_lock = threading.Lock()
+_states = {}
 
-last_inference_time = 0
 
-def stable_emotion():
-    if not emotion_history:
-        return None
-    return max(set(emotion_history), key=emotion_history.count)
+class _State:
+    def __init__(self):
+        self.recent = deque(maxlen=EMOTION_SMOOTHING)
+        self.emotion = DETECTING
+        self.wellbeing = "--"
+        self.risk = "--"
+        self.message = "Detecting your emotion..."
+        self.region = None
+        self.last_analysis = 0.0
+        self.last_face = 0.0
 
-def get_state():
+
+def _state(user_email) -> _State:
+    with _lock:
+        return _states.setdefault(user_email, _State())
+
+
+def get_state(user_email):
+    s = _state(user_email)
     return {
-        "emotion": last_emotion,
-        "wellbeing": wellbeing_score,
-        "risk": risk_level,
-        "message": ai_message,
-        "region": last_region,
+        "emotion": s.emotion,
+        "wellbeing": s.wellbeing,
+        "risk": s.risk,
+        "message": s.message,
+        "region": s.region,
     }
 
-def update_state(score, risk, msg):
-    global wellbeing_score, risk_level, ai_message
-    if score is not None:
-        wellbeing_score = score
-    if risk:
-        risk_level = risk
-    if msg:
-        ai_message = msg
 
-def analyze_base64_frame(b64_string):
-    global last_emotion, last_inference_time, last_region
-    
+def update_state(user_email, score, risk, message):
+    s = _state(user_email)
+    s.wellbeing, s.risk = score, risk
+    if message:
+        s.message = message
+
+
+def recent_emotion(user_email, max_age=60):
+    """The user's facial emotion, if a face was seen in the last `max_age` seconds."""
+    s = _state(user_email)
+    return s.emotion if s.last_face and time.time() - s.last_face <= max_age else None
+
+
+def clear_state(user_email):
+    with _lock:
+        _states.pop(user_email, None)
+
+
+def _decode(b64_string):
+    encoded = b64_string.split(",", 1)[-1]
+    return cv2.imdecode(np.frombuffer(base64.b64decode(encoded), np.uint8), cv2.IMREAD_COLOR)
+
+
+def analyze_base64_frame(user_email, b64_string):
+    """Analyze one frame. Returns the new emotion if it changed, otherwise None."""
+    s = _state(user_email)
     now = time.time()
-    # Limit inference to 1 fps to save CPU on the server
-    if now - last_inference_time < 0.5:
-        return last_emotion
+    if now - s.last_analysis < MIN_INTERVAL:
+        return None
+    s.last_analysis = now
 
     try:
-        # decode base64
-        header, encoded = b64_string.split(",", 1) if "," in b64_string else ("", b64_string)
-        img_data = base64.b64decode(encoded)
-        np_arr = np.frombuffer(img_data, np.uint8)
-        frame = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
-
+        frame = _decode(b64_string)
         if frame is None:
-            last_region = None
-            return last_emotion
+            s.region = None
+            return None
 
-        from deepface import DeepFace
-        # Run DeepFace
+        from deepface import DeepFace  # slow import, only when the camera is used
         result = DeepFace.analyze(
-            frame,
-            actions=["emotion"],
-            enforce_detection=False,
-            silent=True
-        )
-        detected = result[0]["dominant_emotion"]
-        emotion_history.append(detected)
-        
-        emotion = stable_emotion()
-        if emotion:
-            last_emotion = emotion
-            
-        last_region = result[0].get("region", None)
-        last_inference_time = now
-
+            frame, actions=["emotion"], enforce_detection=False, silent=True
+        )[0]
     except Exception as e:
-        # Log instead of swallowing so frame-decode / DeepFace failures are diagnosable
         print(f"[Camera Warning] Frame analysis failed: {e}")
-        last_region = None
+        s.region = None
+        return None
 
-    return last_emotion
+    # With enforce_detection off, DeepFace still "finds" an emotion in an empty
+    # room, but reports zero confidence that there was a face.
+    if result.get("face_confidence", 1) == 0:
+        s.region = None
+        return None
+
+    s.region = result.get("region")
+    s.last_face = now
+    s.recent.append(result["dominant_emotion"])
+    emotion = max(set(s.recent), key=s.recent.count)
+    if emotion == s.emotion:
+        return None
+    s.emotion = emotion
+    return emotion

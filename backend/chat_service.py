@@ -1,0 +1,74 @@
+"""One chat turn, shared by text and voice so they can never behave differently."""
+import camera_stream
+from conversation_memory import (
+    add_assistant_message,
+    add_user_message,
+    get_history,
+    get_score,
+    set_score,
+)
+from crisis import crisis_reply, detect_crisis
+from llm_response import generate_agent_response, get_reply_language
+from text_emotion import detect_text_emotion
+
+CRISIS_SCORE = 10          # used when we answer without asking the LLM
+CRISIS_MAX_SCORE = 20      # top of the "severe distress" band
+CRISIS_MEMORY = 10         # stay gentle while a crisis is this recent (messages)
+
+
+def _smooth(previous, new):
+    return new if previous is None else int(previous * 0.7 + new * 0.3)
+
+
+def process_turn(user_email: str, text: str) -> dict:
+    history = get_history(user_email)
+    previous = get_score(user_email)
+    crisis_language = detect_crisis(text)
+    emotion = None
+
+    if crisis_language:
+        # Answer at once with vetted words; do not wait for, or trust, the LLM.
+        response = {"wellbeing_score": CRISIS_SCORE, "risk_level": "HIGH", "emotion": None}
+    else:
+        signals = {}
+        if get_reply_language(text) == "english":  # the text model only knows English
+            emotion = detect_text_emotion(text)
+            if emotion:
+                signals["text"] = emotion
+        face = camera_stream.recent_emotion(user_email)
+        if face:
+            signals["face"] = face
+        gentle = any(
+            m["role"] == "user" and detect_crisis(m["content"]) for m in history[-CRISIS_MEMORY:]
+        )
+        response = generate_agent_response(text, history, signals, gentle)
+
+    raw_score = response["wellbeing_score"]
+    wellbeing = previous if raw_score is None else _smooth(previous, raw_score)
+
+    if response["risk_level"] == "HIGH":
+        reply = crisis_reply(crisis_language or get_reply_language(text))
+        command = music_query = None
+        # A good week must not average a crisis away
+        wellbeing = CRISIS_MAX_SCORE if wellbeing is None else min(wellbeing, CRISIS_MAX_SCORE)
+        raw_score = wellbeing
+    else:
+        reply, command, music_query = (response[k] for k in ("reply", "command", "music_query"))
+
+    if raw_score is not None:
+        set_score(wellbeing, user_email)
+    add_user_message(
+        text, user_email,
+        # Only log a score that was actually measured this turn
+        wellbeing_score=wellbeing if raw_score is not None else None,
+        detected_emotion=emotion or response["emotion"],
+    )
+    add_assistant_message(reply, user_email)
+
+    return {
+        "reply": reply,
+        "command": command,
+        "music_query": music_query,
+        "wellbeing_score": wellbeing,
+        "risk_level": response["risk_level"],
+    }

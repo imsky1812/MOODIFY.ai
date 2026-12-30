@@ -11,7 +11,7 @@ pinned: false
 
 ### AI Emotional Companion with Intelligent Music Therapy
 
-![Python](https://img.shields.io/badge/Python-3.10-blue?logo=python)
+![Python](https://img.shields.io/badge/Python-3.11-blue?logo=python)
 ![FastAPI](https://img.shields.io/badge/FastAPI-Backend-green?logo=fastapi)
 ![Spotify](https://img.shields.io/badge/Spotify-Web%20SDK-1DB954?logo=spotify)
 ![AI](https://img.shields.io/badge/AI-Groq%20LLM-orange)
@@ -66,12 +66,12 @@ The system blends **AI psychology principles with music recommendation** to crea
 
 ### 💬 AI Emotional Companion
 
-* Natural conversation with **Groq LLM (Llama-3.3-70B)**
-* **Warrior-Poet / Brutally Honest Persona**: MOODIFY is not a generic, overly polite AI. It behaves like a battle-scarred mentor—brutally honest, straightforward, and critical of excuses, but deeply caring and committed to guiding you back to strength.
+* Natural conversation with **Groq LLM (gpt-oss-120b)**
+* **Warrior-Poet Persona**: a battle-scarred mentor who is direct about excuses and firmly on your side. The tough tone switches off when someone is in real distress.
 * Supports **English, Hindi, and Hinglish**
 * Emotion-aware responses calibrated to your mood
-* Crisis detection with supportive emergency interventions
-* Persistent chat history — conversations continue across sessions
+* Crisis detection that works even when the LLM is down (English, Hindi, Hinglish), in text and voice, with real helplines
+* Persistent chat history — reloaded when you come back
 
 Example interaction:
 
@@ -128,7 +128,7 @@ Track your emotional journey over time with a full analytics view:
 * **Chart.js line graph** of daily wellbeing scores
 * **7-day / 14-day / 30-day** range selectors
 * **Summary stats**: Average score, total messages, trend direction (↑↓)
-* Data persisted in SQLite — survives server restarts
+* Data persisted in SQLite (see "Keeping data" below for hosted deployments)
 
 ---
 
@@ -168,7 +168,7 @@ A full-screen meditation overlay with:
 
 * **Animated breathing orb** — scales up on inhale, pulses on hold, scales down on exhale
 * **3-cycle 4-4-4 breathing pattern** (inhale · hold · exhale)
-* **Session logging** — duration, wellbeing before/after saved to database
+* **Session logging** — duration, plus how you rate yourself before and after
 * Glassmorphism dark UI with smooth CSS transitions
 
 ---
@@ -179,6 +179,7 @@ An anonymous space for emotional sharing:
 
 * Post reflections with mood tags (😊 😌 😢 😰 🙏 🌟)
 * Auto-generated anonymous aliases (e.g., "Serene Wave", "Crystal Phoenix")
+* Posts disappear after 15 minutes
 * Read others' reflections for shared comfort
 * Public read access, authenticated write access
 
@@ -190,11 +191,11 @@ MOODIFY understands emotions using multiple signals:
 
 | Channel | Technology |
 | --- | --- |
-| Chat text | DistilRoBERTa emotion model |
+| Chat text | DistilRoBERTa for English, the LLM for Hindi and Hinglish |
 | Facial expression | DeepFace facial analysis |
-| Voice tone | Speech-to-text + acoustic analysis |
+| Voice | Speech-to-text, then the same as chat text (tone of voice is not analysed) |
 
-These signals personalize AI responses and music suggestions.
+These are passed to the LLM as hints for its reply and music choice.
 
 ---
 
@@ -211,7 +212,8 @@ These signals personalize AI responses and music suggestions.
 
 * Secure sign-in via Google Identity Services
 * User profile stored in SQLite database
-* Login activity logged with timestamps and IP addresses
+* Sign-in times are logged; IP address and location are not
+* `/privacy` explains what is stored and lets users delete their data
 
 ---
 
@@ -257,7 +259,7 @@ These signals personalize AI responses and music suggestions.
 * **Google OAuth** — secure authentication via Identity Services
 
 ### AI & Machine Learning
-* **Groq LLM** (Llama-3.3-70B) — conversation intelligence
+* **Groq LLM** (gpt-oss-120b) — conversation intelligence
 * **HuggingFace Transformers** — DistilRoBERTa emotion detection
 * **DeepFace** — facial emotion analysis
 
@@ -283,22 +285,27 @@ MOODIFY.ai
 │   ├── index.html            # Main SPA with 5 view panels
 │   ├── moodify.css           # Custom animations & component styles
 │   ├── script.js             # Core logic, tab switching, analytics
-│   └── assets/               # Logo, icons, static media
+│   ├── landing.html          # Public landing page
+│   └── privacy.html          # Privacy notice & data deletion
 │
 ├── backend/
 │   ├── main.py               # FastAPI routes & API endpoints
+│   ├── auth.py               # Google sign-in, sessions, login log
+│   ├── chat_service.py       # One chat turn, shared by text and voice
+│   ├── crisis.py             # Crisis detection & helpline replies
 │   ├── database.py           # SQLite schema, CRUD operations
 │   ├── conversation_memory.py # Per-user persistent chat memory
 │   ├── spotify_service.py    # Spotify OAuth & playback control
 │   ├── llm_response.py       # Groq LLM integration
 │   ├── text_emotion.py       # Text sentiment analysis
 │   ├── mental_state.py       # Wellbeing score calculator
-│   ├── voice_assistant.py    # Speech-to-text processing
-│   ├── voice_emotion.py      # Voice acoustic analysis
+│   ├── voice_assistant.py    # Old desktop script (not working, unused)
+│   ├── voice_emotion.py      # Speech-to-text
 │   ├── ai_voice.py           # Text-to-speech replies
 │   ├── camera_stream.py      # Camera feed handler
-│   └── live_face_emotion.py  # Real-time facial emotion
+│   └── live_face_emotion.py  # Old desktop script (not working, unused)
 │
+├── tests/                     # pytest suite
 ├── docs/screenshots/          # UI screenshots for README
 ├── requirements.txt
 ├── .env                       # API keys (not committed)
@@ -308,6 +315,8 @@ MOODIFY.ai
 ---
 
 ## ⚙️ Installation
+
+Requires Python 3.11.
 
 Clone the repository:
 
@@ -334,7 +343,7 @@ pip install -r requirements.txt
 
 ## 🔑 Environment Variables
 
-Create a `.env` file in the project root:
+Copy `.env.example` to `.env` in the project root and fill it in:
 
 ```env
 GROQ_API_KEY=your_groq_api_key
@@ -344,7 +353,11 @@ SPOTIFY_CLIENT_SECRET=your_spotify_secret
 SPOTIFY_REDIRECT_URI=http://127.0.0.1:8000/callback
 
 GOOGLE_CLIENT_ID=your_google_client_id
+SESSION_SECRET_KEY=a_long_random_value
 ```
+
+Generate the session key with `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+Anyone who knows it can sign in as any user, so never commit or share it.
 
 ---
 
@@ -364,6 +377,24 @@ http://127.0.0.1:8000
 
 The SQLite database (`moodify.db`) is created automatically on first startup.
 
+Run the tests:
+
+```bash
+pip install pytest
+python -m pytest tests
+```
+
+---
+
+## 💾 Keeping data
+
+SQLite is a file. On hosts with temporary disks (Render's free plan, Hugging Face
+Spaces without persistent storage) **a restart or redeploy erases all users and
+chats**. Attach a persistent disk and point `DATABASE_PATH` and `LOGINS_CSV_PATH` at it,
+e.g. `DATABASE_PATH=/data/moodify.db`.
+
+On any HTTPS deployment also set `SESSION_SECRET_KEY` and `COOKIE_SECURE=1`.
+
 ---
 
 ## 🚀 Future Roadmap
@@ -380,6 +411,7 @@ The SQLite database (`moodify.db`) is created automatically on first startup.
 
 MOODIFY.ai is **not a medical or psychological service**.
 It is designed as a supportive companion and should not replace professional mental health care.
+In a crisis in India, call **14416** (Tele-MANAS, free, 24 hours). Elsewhere, see [findahelpline.com](https://findahelpline.com).
 
 ---
 

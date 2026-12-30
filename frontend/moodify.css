@@ -427,6 +427,37 @@ select option {
     animation: scaleIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
+.emergency-lines {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 22px;
+}
+
+.emergency-lines a {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 12px 16px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #fff6ee;
+    text-align: left;
+}
+
+.emergency-lines a:hover,
+.emergency-lines a:focus-visible { background: rgba(255, 255, 255, 0.15); }
+.emergency-lines strong { font-size: 16px; }
+.emergency-lines span { font-size: 13px; color: rgba(255, 240, 230, 0.8); }
+
+/* ===== BREATHING SELF-RATING ===== */
+.breathing-rating { width: 260px; margin-top: 24px; text-align: center; }
+.breathing-rating.hidden { display: none; }
+.breathing-rating label { display: block; margin-bottom: 12px; font-size: 14px; color: #fff6ee; }
+.breathing-rating input { width: 100%; accent-color: #ffb488; }
+.breathing-rating div { display: flex; justify-content: space-between; font-size: 12px; color: rgba(255, 240, 230, 0.7); }
+
 /* ===== TOAST NOTIFICATION ===== */
 .toast-container {
     position: fixed;

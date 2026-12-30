@@ -1,4 +1,4 @@
-FROM python:3.10-slim
+FROM python:3.11-slim
 
 # Install FFMPEG for audio encoding and basic system dependencies
 RUN apt-get update && \
@@ -14,6 +14,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy remaining code
 COPY . .
+
+# Hosts serve this image over HTTPS. Set COOKIE_SECURE= (empty) to use plain HTTP.
+ENV COOKIE_SECURE=1
 
 # Start the uvicorn API server
 CMD ["sh", "-c", "uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-7860}"]

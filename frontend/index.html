@@ -96,7 +96,7 @@
     </script>
 
     <!-- CUSTOM STYLES EXTENSION -->
-    <link rel="stylesheet" href="/static/moodify.css?v=7">
+    <link rel="stylesheet" href="/static/moodify.css?v=8">
 
     <!-- CHART.JS -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
@@ -218,10 +218,9 @@
                     What is MOODIFY.ai?
                 </h4>
                 <p>
-                    MOODIFY.ai is an advanced, multi-modal affective computing sanctuary. By synthesizing real-time
-                    facial micro-expressions, vocal acoustics, and deep semantic sentiment reasoning, it establishes a
-                    precise profile of your cognitive load and emotional state. The system programmatically orchestrates
-                    custom acoustic therapy via Spotify, acting as a real-time neuro-acoustic anchor.
+                    MOODIFY.ai is an AI companion you can talk to by text or voice, in English, Hindi or Hinglish.
+                    It replies honestly, estimates how you are doing, and plays music through your own Spotify
+                    account to match. If you turn the camera on, your expression is used as one extra hint.
                 </p>
             </div>
 
@@ -233,13 +232,11 @@
                     How to use it
                 </h4>
                 <ul class="list-disc list-inside flex flex-col gap-2.5">
-                    <li><strong class="text-white/90">Authenticate:</strong> Establish a secure, private wellbeing
-                        profile using Google Identity Services to persist your longitudinal emotional trends.</li>
-                    <li><strong class="text-white/90">Calibrate:</strong> Disclose your state of mind through textual
-                        reflection, verbal expression, or real-time facial stream capture.</li>
-                    <li><strong class="text-white/90">Resonate:</strong> Let the affective model evaluate your valence
-                        levels, delivering tailored acoustic triggers designed to guide your heart rate and cognitive
-                        patterns back to baseline tranquility.</li>
+                    <li><strong class="text-white/90">Sign in</strong> with Google so your chats and mood history are
+                        saved to your account.</li>
+                    <li><strong class="text-white/90">Talk</strong> by typing or speaking. The camera is optional.</li>
+                    <li><strong class="text-white/90">Listen:</strong> connect Spotify (Premium) and ask for a song, an
+                        artist or a mood.</li>
                 </ul>
             </div>
 
@@ -251,16 +248,24 @@
                     Why we built this
                 </h4>
                 <p>
-                    In an era dominated by hyper-connectivity, cognitive overload, and constant stimulation, authentic
-                    spaces for emotional recalibration have become exceedingly rare. We engineered MOODIFY.ai to serve
-                    as an intelligent digital sanctuary—a bridge connecting your immediate affective state with
-                    responsive acoustic feedback.
+                    Because the right song and a straight answer can help on a hard day, and because it should be
+                    possible to say so in the language you actually think in.
                 </p>
+            </div>
+
+            <hr class="border-white/5" />
+
+            <!-- Section: Limits and privacy -->
+            <div class="flex flex-col gap-3">
+                <h4 class="font-display text-sm font-semibold text-white tracking-wide uppercase text-primary/90">
+                    What it is not
+                </h4>
                 <p>
-                    By transitioning music from a medium of passive entertainment to a tool for active neural regulation
-                    and self-reflection, we aim to help you break through mental fatigue, face honest internal truths,
-                    and steadily cultivate inner stability.
+                    It is not a medical or psychological service, and the wellbeing score is an AI estimate, not a
+                    diagnosis. In a crisis in India, call <a class="underline" href="tel:14416">14416</a> (Tele-MANAS,
+                    free, 24 hours).
                 </p>
+                <p><a class="underline" href="/privacy">What we store, who processes it, and how to delete it</a></p>
             </div>
         </div>
     </div>
@@ -341,6 +346,8 @@
                         class="text-[10px] text-on-surface-variant/60 uppercase tracking-widest mt-2 font-bold font-label">
                         Please Sign In using your Google account in the header first
                     </p>
+                    <p class="text-[11px] text-on-surface-variant/70 mt-2">By signing in you agree to how your data is
+                        used. <a class="underline" href="/privacy">Read the privacy notice</a></p>
                 </div>
             </div>
 
@@ -641,7 +648,7 @@
                         </select>
                         <input id="communityInput"
                             class="flex-1 bg-surface-container-lowest border border-white/5 rounded-full px-4 py-2 text-sm text-on-surface placeholder-on-surface-variant/50 outline-none focus:border-primary/30 transition-colors"
-                            placeholder="Share an anonymous reflection..." type="text" autocomplete="off" />
+                            placeholder="Share anonymously. Posts disappear after 15 minutes." maxlength="1000" type="text" autocomplete="off" />
                         <button id="communityPostBtn"
                             class="w-10 h-10 rounded-full bg-primary text-on-primary hover:bg-primary-container transition-all flex items-center justify-center shadow-md shadow-primary/20">
                             <span class="material-symbols-outlined text-[20px]"
@@ -829,19 +836,22 @@
     </div>
 
     <!-- ================= EMERGENCY DIALOG OVERLAY ================= -->
-    <div id="emergencyPopup" style="display: none;">
+    <div id="emergencyPopup" role="alertdialog" aria-modal="true" aria-labelledby="emergencyTitle"
+        aria-describedby="emergencyMessage" style="display: none;">
         <div class="emergency-box">
-            <h2 class="font-display font-bold text-xl text-red-400 mb-3 flex items-center justify-center gap-2">
+            <h2 id="emergencyTitle" class="font-display font-bold text-xl text-red-400 mb-3 flex items-center justify-center gap-2">
                 <span class="material-symbols-outlined text-[22px]">favorite</span> You matter.
             </h2>
             <p id="emergencyMessage" class="text-xs leading-relaxed text-on-surface-variant/90 mb-6">
-                Moodify is here with you. Don't worry — we've got your back.
-                If you're feeling overwhelmed, consider reaching out to a trusted friend,
-                family member, or a mental health professional.
+                You don't have to handle this alone. Trained counsellors are free to talk to, right now.
             </p>
+            <div class="emergency-lines">
+                <a href="tel:14416"><strong>Call 14416</strong><span>Tele-MANAS, India. Free, 24 hours, many languages.</span></a>
+                <a href="tel:112"><strong>Call 112</strong><span>India emergency services, if you are in immediate danger.</span></a>
+                <a href="https://findahelpline.com" target="_blank" rel="noopener"><strong>Outside India</strong><span>Find a local helpline at findahelpline.com</span></a>
+            </div>
             <button onclick="closeEmergency()"
-                class="px-6 py-2.5 bg-red-500 text-white text-xs font-bold rounded-full hover:bg-red-600 transition-colors shadow-md shadow-red-500/10">I
-                understand</button>
+                class="px-6 py-2.5 bg-red-500 text-white text-xs font-bold rounded-full hover:bg-red-600 transition-colors shadow-md shadow-red-500/10">Close</button>
         </div>
     </div>
 
@@ -859,7 +869,15 @@
                 Get Ready</div>
             <div id="breathingTimer" class="text-on-surface-variant text-sm font-label mt-2 select-none">Press start to
                 begin</div>
+            <div id="breathingRating" class="breathing-rating">
+                <label id="breathingRatingLabel" for="breathingRatingInput">How do you feel right now?</label>
+                <input id="breathingRatingInput" type="range" min="0" max="100" value="50">
+                <div><span>Very low</span><span>Very good</span></div>
+            </div>
             <div class="flex gap-4 mt-8">
+                <button id="saveBreathingBtn"
+                    class="hidden px-8 py-3 bg-primary text-on-primary font-semibold text-xs rounded-full hover:bg-primary-fixed-dim transition-all shadow-md shadow-primary/20">Save
+                    session</button>
                 <button id="startBreathingBtn"
                     class="px-8 py-3 bg-primary text-on-primary font-semibold text-xs rounded-full hover:bg-primary-fixed-dim transition-all shadow-md shadow-primary/20">Start
                     Breathing</button>
@@ -873,7 +891,7 @@
     <div id="toastContainer" class="toast-container"></div>
 
     <!-- MAIN SCRIPT -->
-    <script src="/static/script.js?v=5" defer></script>
+    <script src="/static/script.js?v=6" defer></script>
 
     <!-- UI HELPERS: greeting, quick mood starters, wellbeing meter -->
     <script>
@@ -917,7 +935,8 @@
             if (!container) return;
             const toast = document.createElement('div');
             toast.className = 'toast';
-            toast.innerHTML = `<span class="material-symbols-outlined text-primary text-[18px]">info</span><span class="text-xs font-medium">${message}</span>`;
+            toast.innerHTML = `<span class="material-symbols-outlined text-primary text-[18px]">info</span><span class="text-xs font-medium"></span>`;
+            toast.lastElementChild.textContent = message;
             container.appendChild(toast);
             setTimeout(() => {
                 toast.classList.add('show');

@@ -46,24 +46,27 @@ def _load_model():
                 print("[OK] Emotion model loaded")
 
 
-# Load model immediately when module imports
-# _load_model() # Removed to prevent Render timeout
+def preload_text_model():
+    """Load the model ahead of the first message. Safe to call from a thread."""
+    try:
+        _load_model()
+    except Exception as e:
+        # detect_text_emotion() tries again, and the app works without it
+        print("[WARN] Emotion model not preloaded:", e)
 
 
 # ================= EMOTION DETECTION =================
 
-def detect_text_emotion(text: str) -> str:
+def detect_text_emotion(text: str):
     """
-    Detect the dominant emotion in user text.
+    Detect the dominant emotion in ENGLISH text (the model knows no other language).
 
     Returns:
-        str: emotion label
+        str: emotion label, or None if it could not be determined
     """
-    
-    _load_model() # Lazy load on first request
 
     if not text or not isinstance(text, str):
-        return "neutral"
+        return None
 
     text = text.strip()
 
@@ -73,17 +76,12 @@ def detect_text_emotion(text: str) -> str:
 
     try:
 
-        result = _emotion_model(text)
+        _load_model()  # Lazy load on first request
 
-        if not result or len(result) == 0:
-            return "neutral"
-
-        label = result[0].get("label", "neutral")
-
-        return label.lower()
+        return _emotion_model(text)[0]["label"].lower()
 
     except Exception as e:
 
         print("Emotion detection error:", e)
 
-        return "neutral"
+        return None

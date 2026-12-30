@@ -5,6 +5,7 @@ Provides thread-safe SQLite connections, table initialization, and CRUD
 operations for users, chat history, meditation sessions, and community posts.
 """
 
+import json
 import sqlite3
 import os
 import threading
@@ -107,6 +108,14 @@ def init_db():
             timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY(user_email) REFERENCES users(email)
         );
+
+        CREATE TABLE IF NOT EXISTS spotify_tokens (
+            user_email TEXT PRIMARY KEY,
+            token_json TEXT NOT NULL,
+            FOREIGN KEY(user_email) REFERENCES users(email)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_chat_history_user ON chat_history(user_email, id);
     """)
     
     # Migration for existing databases
@@ -141,10 +150,48 @@ def upsert_user(email: str, name: str, picture: str = ""):
 
     conn.execute(
         """INSERT INTO users (email, name, picture, anonymous_name) VALUES (?, ?, ?, ?)
-           ON CONFLICT(email) DO UPDATE SET name=excluded.name, picture=excluded.picture""",
+           ON CONFLICT(email) DO UPDATE SET name=excluded.name, picture=excluded.picture,
+               anonymous_name=COALESCE(users.anonymous_name, excluded.anonymous_name)""",
         (email, name, picture, anon_name),
     )
     conn.commit()
+
+
+def ensure_user(email: str, name: str, picture: str = ""):
+    """Create the user row if it is missing. Other tables reference it."""
+    if not get_connection().execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
+        upsert_user(email, name, picture)
+
+
+def delete_user_data(email: str):
+    """Permanently remove everything stored about one user."""
+    with get_connection() as conn:  # one transaction: all or nothing
+        for table in ("community_posts", "chat_history", "sessions", "spotify_tokens"):
+            conn.execute(f"DELETE FROM {table} WHERE user_email = ?", (email,))
+        conn.execute("DELETE FROM users WHERE email = ?", (email,))
+
+
+# ================= SPOTIFY TOKENS =================
+
+def get_spotify_token(email: str):
+    row = get_connection().execute(
+        "SELECT token_json FROM spotify_tokens WHERE user_email = ?", (email,)
+    ).fetchone()
+    return json.loads(row["token_json"]) if row else None
+
+
+def save_spotify_token(email: str, token: dict):
+    with get_connection() as conn:
+        conn.execute(
+            """INSERT INTO spotify_tokens (user_email, token_json) VALUES (?, ?)
+               ON CONFLICT(user_email) DO UPDATE SET token_json=excluded.token_json""",
+            (email, json.dumps(token)),
+        )
+
+
+def delete_spotify_token(email: str):
+    with get_connection() as conn:
+        conn.execute("DELETE FROM spotify_tokens WHERE user_email = ?", (email,))
 
 
 # ================= CHAT HISTORY =================
@@ -176,6 +223,16 @@ def get_chat_history(user_email: str, limit: int = 200):
     ).fetchall()
     # Return oldest-first
     return [dict(r) for r in reversed(rows)]
+
+
+def get_latest_wellbeing_score(user_email: str):
+    """The user's most recent score, or None if they have none yet."""
+    row = get_connection().execute(
+        """SELECT wellbeing_score FROM chat_history
+           WHERE user_email = ? AND wellbeing_score IS NOT NULL ORDER BY id DESC LIMIT 1""",
+        (user_email,),
+    ).fetchone()
+    return row["wellbeing_score"] if row else None
 
 
 def get_mood_logs(user_email: str, limit: int = 100):

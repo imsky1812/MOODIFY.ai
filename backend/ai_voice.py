@@ -1,4 +1,6 @@
 import asyncio
+import base64
+import re
 import edge_tts
 import threading
 import os
@@ -13,12 +15,28 @@ except ImportError:
 
 _voice_lock = threading.Lock()
 VOICE_NAME = "en-IN-PrabhatNeural"
+HINDI_VOICE_NAME = "hi-IN-MadhurNeural"
+
 # ================= SPEAK FUNCTION =================
 
 async def _save_audio(text, output_file):
     """Generate audio using edge-tts asynchronously."""
-    communicate = edge_tts.Communicate(text, VOICE_NAME)
-    await communicate.save(output_file)
+    voice = HINDI_VOICE_NAME if re.search(r"[\u0900-\u097F]", text) else VOICE_NAME
+    await edge_tts.Communicate(text, voice).save(output_file)
+
+
+def synthesize_speech(text: str) -> str:
+    """Return MP3 speech as base64, or "" so the browser uses its own voice."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "reply.mp3")
+        try:
+            asyncio.run(_save_audio(text, path))
+            with open(path, "rb") as f:
+                return base64.b64encode(f.read()).decode("ascii")
+        except Exception as e:
+            print("TTS error:", e)
+            return ""
+
 
 def speak(text: str):
     """
@@ -52,4 +70,4 @@ def speak(text: str):
                 pass
                 
         except Exception as e:
-            print("TTS error:", e)
+            print("TTS error:", e)
