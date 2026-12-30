@@ -395,8 +395,10 @@ chats**. There are two ways to prevent that:
 * **Hugging Face Spaces:** create a **private** Storage Bucket, attach it to the Space
   at `/data` with read-write access, and set the variable `BACKUP_DIR=/data`. The app
   saves a snapshot there within 30 seconds of a change and restores the newest one when
-  it starts. A crash can lose the last 30 seconds. Snapshots contain chats and Spotify
-  tokens, so never make the bucket public. Don't point `DATABASE_PATH` at a bucket:
+  it starts. A crash can lose the last 30 seconds. If the bucket already holds a
+  `moodify.db`, it is imported the first time; remove `DATABASE_PATH` so the live
+  database moves to the local disk. Snapshots contain chats and Spotify
+  tokens, so never make the bucket public. Don't keep `DATABASE_PATH` on a bucket:
   SQLite needs file locking that mounted object storage doesn't promise.
 * **A real persistent disk** (such as Render's paid disks): point `DATABASE_PATH` and
   `LOGINS_CSV_PATH` at it, e.g. `DATABASE_PATH=/data/moodify.db`.

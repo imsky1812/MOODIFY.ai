@@ -121,3 +121,54 @@ def test_deleting_an_account_removes_it_from_every_snapshot(login, place, monkey
     files = list((place / "bucket").iterdir())
     assert files and all("leaving@example.test" not in users(f) for f in files)
     assert all(b"leaving@example.test" not in f.read_bytes() for f in files)
+
+
+# ---------- moving an existing database off the bucket ----------
+
+def old_live_database(place, *names):
+    """The live site ran SQLite straight on the bucket, mostly in its -wal file."""
+    source = place / "source.db"
+    conn = make_db(source, *names)
+    for end in ("", "-wal"):
+        (place / "bucket" / f"moodify.db{end}").write_bytes((place / f"source.db{end}").read_bytes())
+    conn.close()
+
+
+def test_existing_bucket_database_is_imported_with_its_unmerged_writes(place):
+    old_live_database(place, "asha", "ravi")
+    b = backup(place, "disk1")
+    b.restore()
+    assert users(b.db_path) == ["asha", "ravi"]
+    b.snapshot()
+    assert (place / "bucket" / "moodify.db").exists()  # the original is left alone
+
+
+def test_snapshots_win_over_the_old_database(place):
+    old_live_database(place, "stale")
+    b = backup(place, "disk1")
+    make_db(b.db_path, "current").close()
+    b.snapshot()
+    after = backup(place, "disk2")
+    after.restore()
+    assert users(after.db_path) == ["current"]
+
+
+def test_unreadable_old_database_turns_backups_off(place):
+    (place / "bucket" / "moodify.db").write_bytes(b"unreadable")
+    b = backup(place, "disk1")
+    b.restore()
+    make_db(b.db_path).close()
+    assert b.snapshot() is False
+
+
+def test_deleting_an_account_also_removes_the_old_database(place):
+    old_live_database(place, "leaving")
+    b = backup(place, "disk1")
+    b.restore()
+    conn = sqlite3.connect(b.db_path)
+    conn.execute("DELETE FROM users")
+    conn.commit()
+    conn.close()
+    b.forget_deleted()
+    left = list((place / "bucket").iterdir())
+    assert len(left) == 1 and b"leaving" not in left[0].read_bytes()

@@ -24,6 +24,8 @@ class Backup:
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread = None
+        # A database that ran directly in this folder before snapshots existed
+        self._legacy = os.path.join(folder, "moodify.db") if folder else None
         self._saved = None  # fingerprint of the database at the last snapshot
         self._purge = False  # an account was deleted, so old snapshots must go
         if folder and not os.path.isdir(folder):
@@ -47,6 +49,8 @@ class Backup:
             return
         try:
             found = self._snapshots()
+            if not found and os.path.exists(self._legacy):
+                found = [self._legacy]
         except OSError as e:
             return self._disable(f"could not read {self.folder}: {e}")
 
@@ -54,6 +58,9 @@ class Backup:
         for path in found:
             try:
                 shutil.copyfile(path, local)
+                if path == self._legacy and os.path.exists(path + "-wal"):
+                    # Recent writes that SQLite hasn't merged into the main file
+                    shutil.copyfile(path + "-wal", local + "-wal")
                 if _is_healthy(local):
                     os.replace(local, self.db_path)
                     print(f"[DB] Restored {os.path.basename(path)}")
@@ -61,6 +68,7 @@ class Backup:
             except OSError as e:
                 print(f"[WARN] Could not read {os.path.basename(path)}: {e}")
         _remove(local)
+        _remove(local + "-wal")
         if found:
             # Carrying on would replace backups that may be recoverable with an
             # empty database.
@@ -88,6 +96,9 @@ class Backup:
                     raise OSError("the saved copy does not match")
                 for path in old[0 if self._purge else KEEP - 1:]:
                     os.remove(path)
+                if self._purge:
+                    for end in ("", "-wal", "-shm"):
+                        _remove(self._legacy + end)
                 self._purge = False
                 self._saved = fingerprint
                 return True
@@ -154,6 +165,8 @@ def _is_healthy(path):
     try:
         # An empty file is a valid database to SQLite, so look for a real table
         conn.execute("SELECT 1 FROM users LIMIT 1")
+        # Merges any -wal file, so that the main file is complete on its own
+        conn.execute("PRAGMA journal_mode=DELETE")
         return conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     except sqlite3.Error:
         return False
