@@ -39,26 +39,28 @@ The system blends **AI psychology principles with music recommendation** to crea
 
 ## 📷 Gallery
 
-### 🌌 Lock Screen & Landing Page
-![Landing Page](docs/screenshots/landing_page.png)
+The chats, scores, posts and track shown here are sample data.
+
+### 🌌 Landing Page
+![Landing Page](docs/screenshots/landing_page.jpg)
 
 ### 💬 Companion Chat Dashboard
-![Dashboard](docs/screenshots/dashboard.png)
+![Dashboard](docs/screenshots/dashboard.jpg)
 
 ### 📊 Wellbeing Analytics
-![Analytics](docs/screenshots/analytics.png)
+![Analytics](docs/screenshots/analytics.jpg)
 
 ### 📚 Therapy Music Library
-![Library](docs/screenshots/library.png)
+![Library](docs/screenshots/library.jpg)
 
 ### 🤝 Wellness Community Board
-![Community](docs/screenshots/community.png)
+![Community](docs/screenshots/community.jpg)
 
 ### 🫧 Guided Breathing Session
-![Breathing Session](docs/screenshots/breathing_session.png)
+![Breathing Session](docs/screenshots/breathing_session.jpg)
 
 ### 🎵 Spotify Player Drawer
-![Player Drawer](docs/screenshots/player_drawer.png)
+![Player Drawer](docs/screenshots/player_drawer.jpg)
 
 ---
 
