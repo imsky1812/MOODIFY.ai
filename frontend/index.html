@@ -1,902 +1,256 @@
 <!DOCTYPE html>
-<html class="dark" lang="en">
-
+<html lang="en">
 <head>
-    <meta charset="utf-8" />
-    <meta content="width=device-width, initial-scale=1.0" name="viewport" />
-    <meta name="description" content="MOODIFY.ai - Premium AI Emotional Wellbeing Companion with Music Therapy" />
-    <title>MOODIFY.ai - Dashboard</title>
-
-    <!-- FAVICONS -->
-    <link rel="icon" href="/static/favicon.ico">
-    <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
-
-    <!-- TAILWIND & FONTS -->
-    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&amp;display=swap"
-        rel="stylesheet" />
-    <link
-        href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap"
-        rel="stylesheet" />
-
-    <!-- TAILWIND CONFIG -->
-    <script id="tailwind-config">
-        tailwind.config = {
-            darkMode: "class",
-            theme: {
-                extend: {
-                    colors: {
-                        "white": "#fff6ee",
-                        "background": "#150c1d",
-                        "surface": "#150c1d",
-                        "surface-dim": "#120a18",
-                        "surface-bright": "#3a2847",
-                        "surface-container-lowest": "#1a0f24",
-                        "surface-container-low": "#1e1229",
-                        "surface-container": "#22142e",
-                        "surface-container-high": "#2a1a36",
-                        "surface-container-highest": "#33223f",
-                        "surface-variant": "#2e1d3a",
-                        "surface-tint": "#ffb488",
-                        "on-background": "#fff6ee",
-                        "on-surface": "#fff6ee",
-                        "on-surface-variant": "#d9c7c6",
-                        "outline": "#7a6478",
-                        "outline-variant": "#4a3650",
-                        "primary": "#ffb488",
-                        "on-primary": "#24121c",
-                        "primary-container": "#ffc9a8",
-                        "on-primary-container": "#24121c",
-                        "primary-fixed": "#ffd9c2",
-                        "primary-fixed-dim": "#ffc39d",
-                        "on-primary-fixed": "#24121c",
-                        "on-primary-fixed-variant": "#4a2a2a",
-                        "inverse-primary": "#8a4a2a",
-                        "secondary": "#d9c7c6",
-                        "on-secondary": "#24121c",
-                        "secondary-container": "#3a2847",
-                        "on-secondary-container": "#f1e2dc",
-                        "secondary-fixed": "#f1e2dc",
-                        "secondary-fixed-dim": "#d9c7c6",
-                        "on-secondary-fixed": "#24121c",
-                        "on-secondary-fixed-variant": "#4a3650",
-                        "tertiary": "#b16cff",
-                        "on-tertiary": "#24121c",
-                        "tertiary-container": "#3d2560",
-                        "on-tertiary-container": "#e6d4ff",
-                        "tertiary-fixed": "#e6d4ff",
-                        "tertiary-fixed-dim": "#c9a6ff",
-                        "on-tertiary-fixed": "#24121c",
-                        "on-tertiary-fixed-variant": "#4a2f70",
-                        "error": "#ff6f7a",
-                        "on-error": "#3a0a10",
-                        "error-container": "#5c1a24",
-                        "on-error-container": "#ffd9dc",
-                        "inverse-surface": "#fff6ee",
-                        "inverse-on-surface": "#24121c"
-                    },
-                    borderRadius: {
-                        "DEFAULT": "0.375rem",
-                        "lg": "0.75rem",
-                        "xl": "1rem",
-                        "2xl": "1.5rem",
-                        "3xl": "2rem",
-                        "full": "9999px"
-                    },
-                    fontFamily: {
-                        "headline": ["Outfit", "system-ui", "sans-serif"],
-                        "display": ["Outfit", "system-ui", "sans-serif"],
-                        "body": ["Outfit", "system-ui", "sans-serif"],
-                        "label": ["Outfit", "system-ui", "sans-serif"]
-                    }
-                }
-            }
-        }
-    </script>
-
-    <!-- CUSTOM STYLES EXTENSION -->
-    <link rel="stylesheet" href="/static/moodify.css?v=9">
-
-    <!-- CHART.JS -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-
-    <!-- SPOTIFY SDK -->
-    <script src="https://sdk.scdn.co/spotify-player.js"></script>
-
-    <!-- GOOGLE IDENTITY SERVICES (OAUTH) -->
-    <script src="https://accounts.google.com/gsi/client" async defer></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>MOODIFY.ai</title>
+<meta name="description" content="Tell MOODIFY how you really feel. It tells you the truth, and plays what helps.">
+<meta name="theme-color" content="#050507">
+<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/static/favicon-16x16.png">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400..700&family=Anek+Devanagari:wght@400..700&display=swap">
+<link rel="stylesheet" href="/static/moodify.css?v=10">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
+<body class="app">
+<canvas id="light" data-mood="heavy" aria-hidden="true"></canvas>
 
-<body class="bg-background text-on-background font-body min-h-screen relative overflow-hidden flex">
-
-    <!-- WebGL Background Shader Backdrop -->
-    <div class="absolute inset-0 w-full h-full z-0 opacity-55 pointer-events-none" style="display:block;">
-        <canvas id="shader-canvas-ANIMATION_2" style="display:block;width:100%;height:100%"></canvas>
-        <script>
-                (function () {
-                    const canvas = document.getElementById('shader-canvas-ANIMATION_2');
-                    function syncSize() {
-                        const w = window.innerWidth || 1280;
-                        const h = window.innerHeight || 720;
-                        if (canvas.width !== w || canvas.height !== h) {
-                            canvas.width = w;
-                            canvas.height = h;
-                        }
-                    }
-                    window.addEventListener('resize', syncSize);
-                    syncSize();
-
-                    const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
-                    if (!gl) return;
-                    const vs = `attribute vec2 a_position;
-    varying vec2 v_texCoord;
-    void main() {
-      v_texCoord = a_position * 0.5 + 0.5;
-      gl_Position = vec4(a_position, 0.0, 1.0);
-    }`;
-                    const fs = `precision highp float;
-    uniform float u_time;
-    uniform vec2 u_resolution;
-    varying vec2 v_texCoord;
-    void main() {
-        vec2 uv = v_texCoord;
-        vec3 color1 = vec3(0.075, 0.042, 0.105);
-        vec3 color2 = vec3(0.235, 0.105, 0.215);
-        float noise = sin(uv.x * 2.0 + u_time * 0.15) * cos(uv.y * 2.0 - u_time * 0.2);
-        noise += sin(uv.x * 3.5 - u_time * 0.08) * cos(uv.y * 2.5 + u_time * 0.15);
-        noise += sin(uv.x * 5.0 + u_time * 0.05) * 0.3;
-        vec3 finalColor = mix(color1, color2, noise * 0.5 + 0.5);
-        gl_FragColor = vec4(finalColor, 1.0);
-    }`;
-                    function cs(type, src) {
-                        const s = gl.createShader(type);
-                        gl.shaderSource(s, src);
-                        gl.compileShader(s);
-                        return s;
-                    }
-                    const prog = gl.createProgram();
-                    gl.attachShader(prog, cs(gl.VERTEX_SHADER, vs));
-                    gl.attachShader(prog, cs(gl.FRAGMENT_SHADER, fs));
-                    gl.linkProgram(prog);
-                    gl.useProgram(prog);
-                    const buf = gl.createBuffer();
-                    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-                    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-                    const pos = gl.getAttribLocation(prog, 'a_position');
-                    gl.enableVertexAttribArray(pos);
-                    gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
-                    const uTime = gl.getUniformLocation(prog, 'u_time');
-                    const uRes = gl.getUniformLocation(prog, 'u_resolution');
-
-                    function render(t) {
-                        gl.viewport(0, 0, canvas.width, canvas.height);
-                        if (uTime) gl.uniform1f(uTime, t * 0.001);
-                        if (uRes) gl.uniform2f(uRes, canvas.width, canvas.height);
-                        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-                        requestAnimationFrame(render);
-                    }
-                    render(0);
-                })();
-        </script>
+<!-- ================= SIGN IN ================= -->
+<div id="landingPage" class="waiting">
+    <a class="brand" href="/">moodify</a>
+    <div class="door">
+        <h1 data-words>Brutal honesty, set to music.</h1>
+        <p data-words>Tell MOODIFY how you really feel. It tells you the truth, and plays what helps.</p>
+        <div class="door-act">
+            <div id="googleBtnContainer"></div>
+            <button id="letsStartBtn" class="pill hidden" type="button">Start talking</button>
+            <p id="authPromptMsg" class="hidden"></p>
+        </div>
+        <small data-words>By signing in you agree to how your data is used. <a href="/privacy">Read the privacy notice</a></small>
     </div>
-
-    <!-- Warm dusk light (matches landing page) -->
-    <div class="dusk-sky" aria-hidden="true"><i class="s1"></i><i class="s2"></i><i class="s3"></i></div>
-    <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="moodifyMark" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffb488"/><stop offset=".55" stop-color="#ff6f9f"/><stop offset="1" stop-color="#b16cff"/></linearGradient></defs></svg>
-
-    <!-- White Ash / Mist Cursor Particle Canvas -->
-    <canvas id="ashCanvas" class="fixed inset-0 w-full h-full pointer-events-none" style="z-index:5;"></canvas>
-
-    <!-- Custom White Ball Cursor Dot with mix-blend-difference color inversion -->
-    <div id="customCursorDot"
-        class="fixed w-2.5 h-2.5 rounded-full pointer-events-none select-none z-[1000000] bg-white -translate-x-1/2 -translate-y-1/2 hidden md:block"
-        style="left: -100px; top: -100px; mix-blend-mode: difference; opacity: 0.85;"></div>
-
-    <!-- About Sliding Panel -->
-    <div id="aboutPanel"
-        class="fixed right-0 top-0 bottom-0 w-full sm:w-[480px] bg-background/80 backdrop-blur-2xl border-l border-white/10 z-[100] translate-x-full transition-transform duration-500 cubic-bezier(0.16, 1, 0.3, 1) flex flex-col shadow-2xl m-0 rounded-l-3xl overflow-hidden">
-        <!-- Panel Header -->
-        <div class="h-20 flex items-center justify-between px-8 border-b border-white/5 bg-surface-container/40">
-            <h3 class="font-display text-lg font-bold text-white tracking-tight flex items-center gap-2">
-                <span class="material-symbols-outlined text-primary/80">info</span>
-                About MOODIFY.ai
-            </h3>
-            <button id="closeAboutBtn"
-                class="w-8 h-8 rounded-full border border-white/10 flex items-center justify-center bg-white/5 hover:bg-white/10 text-white transition-all cursor-pointer"
-                title="Close About Section">
-                <span class="material-symbols-outlined text-[18px]">close</span>
-            </button>
-        </div>
-        <!-- Panel Body -->
-        <div
-            class="flex-1 overflow-y-auto p-8 flex flex-col gap-6 custom-scrollbar text-sm text-on-surface-variant/90 leading-relaxed bg-surface/30">
-            <!-- Section: What is it -->
-            <div class="flex flex-col gap-3">
-                <h4
-                    class="font-display text-sm font-semibold text-white tracking-wide uppercase text-primary/90 flex items-center gap-1.5">
-                    What is MOODIFY.ai?
-                </h4>
-                <p>
-                    MOODIFY.ai is an AI companion you can talk to by text or voice, in English, Hindi or Hinglish.
-                    It replies honestly, estimates how you are doing, and plays music through your own Spotify
-                    account to match.
-                </p>
-            </div>
-
-            <hr class="border-white/5" />
-
-            <!-- Section: How to use -->
-            <div class="flex flex-col gap-3">
-                <h4 class="font-display text-sm font-semibold text-white tracking-wide uppercase text-primary/90">
-                    How to use it
-                </h4>
-                <ul class="list-disc list-inside flex flex-col gap-2.5">
-                    <li><strong class="text-white/90">Sign in</strong> with Google so your chats and mood history are
-                        saved to your account.</li>
-                    <li><strong class="text-white/90">Talk</strong> by typing or speaking.</li>
-                    <li><strong class="text-white/90">Listen:</strong> connect Spotify (Premium) and ask for a song, an
-                        artist or a mood.</li>
-                </ul>
-            </div>
-
-            <hr class="border-white/5" />
-
-            <!-- Section: Why we built this -->
-            <div class="flex flex-col gap-3">
-                <h4 class="font-display text-sm font-semibold text-white tracking-wide uppercase text-primary/90">
-                    Why we built this
-                </h4>
-                <p>
-                    Because the right song and a straight answer can help on a hard day, and because it should be
-                    possible to say so in the language you actually think in.
-                </p>
-            </div>
-
-            <hr class="border-white/5" />
-
-            <!-- Section: Limits and privacy -->
-            <div class="flex flex-col gap-3">
-                <h4 class="font-display text-sm font-semibold text-white tracking-wide uppercase text-primary/90">
-                    What it is not
-                </h4>
-                <p>
-                    It is not a medical or psychological service, and the wellbeing score is an AI estimate, not a
-                    diagnosis. In a crisis in India, call <a class="underline" href="tel:14416">14416</a> (Tele-MANAS,
-                    free, 24 hours).
-                </p>
-                <p><a class="underline" href="/privacy">What we store, who processes it, and how to delete it</a></p>
-            </div>
-        </div>
+    <div class="door-foot">
+        <a class="word" href="/">What is this?</a>
+        <button id="contactUsBtn" class="word" type="button">Copy our email</button>
     </div>
+</div>
 
-    <!-- ================= LANDING PAGE LOCK SCREEN ================= -->
-    <div id="landingPage"
-        class="fixed inset-0 z-50 flex flex-col bg-background/90 backdrop-blur-2xl transition-all duration-[900ms] cubic-bezier(0.16, 1, 0.3, 1) overflow-hidden border border-white/5 m-4 rounded-3xl shadow-2xl">
-        <!-- Background organic lines mimicking the reference UI -->
-        <div class="absolute inset-0 z-0 pointer-events-none opacity-40">
-            <svg class="w-full h-full stroke-white/5 stroke-[0.5] fill-none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M 0,250 C 150,250 250,150 450,150" />
-                <path d="M 0,600 C 200,600 300,700 500,700" />
-                <path d="M 1536,200 C 1300,200 1200,300 1000,300" />
-                <path d="M 1536,550 C 1350,550 1250,450 1050,450" />
-            </svg>
+<!-- ================= TOP BAR ================= -->
+<header class="bar">
+    <a class="brand" href="/app">moodify</a>
+    <nav id="sidebarNav" class="nav" aria-label="Main">
+        <div class="marked" data-words>
+            <button class="nav-tab word active" data-tab="chat" aria-current="page" type="button">Talk</button>
+            <button class="nav-tab word" data-tab="logs" type="button">Mood log</button>
+            <button class="nav-tab word" data-tab="analytics" type="button">Analytics</button>
+            <button class="nav-tab word" data-tab="library" type="button">Library</button>
+            <button class="nav-tab word" data-tab="community" type="button">Community</button>
+            <i class="mark"></i>
         </div>
-
-        <!-- Header -->
-        <header class="h-20 w-full flex items-center justify-between px-8 z-10 border-b border-white/5">
-            <!-- Brand -->
-            <div class="flex items-center gap-3">
-                <svg role="img" aria-label="MOODIFY.ai logo" class="w-7 h-7" viewBox="0 0 32 32"><path d="M5 26V8.6c0-1.2 1.4-1.8 2.3-.9L16 16.2l8.7-8.5c.9-.9 2.3-.3 2.3.9V26" fill="none" stroke="url(#moodifyMark)" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                <span class="font-display text-base font-bold text-primary tracking-tight">MOODIFY.ai</span>
-            </div>
-
-            <!-- Top Center Quotes Ticker -->
-            <div
-                class="hidden md:flex items-center max-w-[320px] lg:max-w-[480px] w-full overflow-hidden relative ticker-wrap h-8 bg-surface-container/30 border border-white/5 px-4 rounded-full backdrop-blur-md">
-                <div id="headerQuotesTicker"
-                    class="ticker-content text-[11px] font-medium text-on-surface-variant/80 tracking-wide">
-                    <!-- Dynamic Quotes Joined by // -->
-                </div>
-            </div>
-
-            <!-- Right Login Button Container -->
-            <div id="googleHeaderBtn" class="flex items-center gap-3">
-                <div id="googleBtnContainer" class="scale-90 hover:scale-95 transition-transform duration-200"></div>
-            </div>
-        </header>
-
-        <!-- Main Body -->
-        <div class="flex-1 flex items-center justify-center relative z-10 px-6">
-
-            <!-- CENTER HERO TEXT -->
-            <div class="text-center max-w-2xl flex flex-col items-center gap-8">
-                <!-- Lock Icon Indicator -->
-                <div class="w-12 h-12 rounded-full border border-white/10 flex items-center justify-center bg-white/5 mb-2 shadow-inner hover:border-white/20 transition-all cursor-pointer"
-                    onclick="showToast('Verify identity via Google Auth in the header to enter')">
-                    <span id="lockStatusIcon" class="material-symbols-outlined text-[20px] text-white">lock</span>
-                </div>
-
-                <div class="flex flex-col gap-4">
-                    <h2
-                        class="font-display text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight text-white leading-tight">
-                        Brutal honesty, <span id="musicTherapyText"
-                            class="bg-gradient-to-r from-white via-white/80 to-white/40 bg-clip-text text-transparent transition-all duration-[1500ms]">set to music.</span>
-                    </h2>
-                    <p class="text-sm text-on-surface-variant/80 font-body leading-relaxed max-w-lg mx-auto">
-                        Tell MOODIFY how you really feel. It tells you the truth, and plays what helps.
-                    </p>
-                </div>
-
-                <!-- CTA Button Cluster -->
-                <div class="flex flex-col items-center gap-2 mt-2">
-                    <div class="flex items-center gap-4">
-                        <button id="letsStartBtn"
-                            class="px-8 py-3.5 bg-primary text-on-primary font-semibold text-sm rounded-full hover:bg-primary-container hover:scale-[1.02] active:scale-95 transition-all shadow-lg shadow-primary/30 flex items-center gap-2 cursor-pointer border border-primary">
-                            Let's Start <span
-                                class="material-symbols-outlined text-[16px] font-bold">arrow_forward</span>
-                        </button>
-                        <button id="contactUsBtn"
-                            class="px-8 py-3.5 border border-white/10 bg-white/10 hover:bg-white/15 rounded-full text-sm font-medium text-on-surface transition-all cursor-pointer">
-                            Contact Us
-                        </button>
-                    </div>
-                    <!-- Status message under CTA -->
-                    <p id="authPromptMsg"
-                        class="text-[10px] text-on-surface-variant/60 uppercase tracking-widest mt-2 font-bold font-label">
-                        Please Sign In using your Google account in the header first
-                    </p>
-                    <p class="text-[11px] text-on-surface-variant/70 mt-2">By signing in you agree to how your data is
-                        used. <a class="underline" href="/privacy">Read the privacy notice</a></p>
-                </div>
-            </div>
-
-        </div>
-
-        <!-- Footer -->
-        <footer
-            class="h-20 w-full flex items-center justify-between px-8 z-10 border-t border-white/5 text-xs text-on-surface-variant/50">
-            <!-- Left scroll/spacebar instruction -->
-            <div class="flex items-center gap-3">
-                <span class="material-symbols-outlined text-[16px] text-primary/80">keyboard</span>
-                <span id="footerPromptText"
-                    class="font-label tracking-wide uppercase text-[10px] font-semibold text-on-surface-variant/60">Press
-                    Spacebar or Click Let's Start</span>
-            </div>
-
-            <!-- Right Sky Horizons -->
-            <div class="font-bold tracking-widest uppercase text-[10px] text-on-surface-variant/60"
-               >
-                <3 --> ❤️
-            </div>
-        </footer>
-    </div>
-
-    <!-- ================= LEFT NAVIGATION SIDEBAR ================= -->
-    <nav id="sidebarNav"
-        class="fixed left-0 top-0 bottom-0 flex flex-col p-4 border-r border-outline-variant/30 bg-surface-dim/80 backdrop-blur-md h-full w-64 z-30 -translate-x-full md:translate-x-0 transition-transform duration-300">
-        <!-- Brand -->
-        <div class="flex items-center gap-3 mb-8 px-2 mt-2 cursor-pointer" onclick="window.location.reload();">
-            <svg role="img" aria-label="MOODIFY.ai logo" class="w-7 h-7" viewBox="0 0 32 32"><path d="M5 26V8.6c0-1.2 1.4-1.8 2.3-.9L16 16.2l8.7-8.5c.9-.9 2.3-.3 2.3.9V26" fill="none" stroke="url(#moodifyMark)" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <h1 class="font-display text-lg font-bold text-on-surface tracking-tight">MOODIFY.ai</h1>
-        </div>
-
-        <!-- Navigation Menu Links -->
-        <div class="flex flex-col gap-1 px-1">
-            <a data-tab="chat"
-                class="nav-tab active flex items-center gap-3 px-4 py-3 rounded-xl bg-primary/10 text-primary font-body text-sm font-semibold transition-all duration-200 cursor-pointer">
-                <span class="material-symbols-outlined text-[20px]">chat</span>
-                Companion Chat
-            </a>
-            <a data-tab="logs"
-                class="nav-tab flex items-center gap-3 px-4 py-3 rounded-xl text-on-surface-variant hover:bg-surface-variant/40 hover:text-on-surface font-body text-sm font-medium transition-all duration-200 cursor-pointer">
-                <span class="material-symbols-outlined text-[20px]">mood</span>
-                Mood Log
-            </a>
-            <a data-tab="analytics"
-                class="nav-tab flex items-center gap-3 px-4 py-3 rounded-xl text-on-surface-variant hover:bg-surface-variant/40 hover:text-on-surface font-body text-sm font-medium transition-all duration-200 cursor-pointer">
-                <span class="material-symbols-outlined text-[20px]">insights</span>
-                Analytics
-            </a>
-            <a data-tab="library"
-                class="nav-tab flex items-center gap-3 px-4 py-3 rounded-xl text-on-surface-variant hover:bg-surface-variant/40 hover:text-on-surface font-body text-sm font-medium transition-all duration-200 cursor-pointer">
-                <span class="material-symbols-outlined text-[20px]">auto_stories</span>
-                Library
-            </a>
-            <a data-tab="community"
-                class="nav-tab flex items-center gap-3 px-4 py-3 rounded-xl text-on-surface-variant hover:bg-surface-variant/40 hover:text-on-surface font-body text-sm font-medium transition-all duration-200 cursor-pointer">
-                <span class="material-symbols-outlined text-[20px]">group</span>
-                Community
-            </a>
-        </div>
-
-        <!-- Start Session CTA -->
-        <div class="mt-auto mb-6 px-2">
-            <button id="startSessionBtn"
-                class="w-full py-3 px-4 bg-primary text-on-primary rounded-full font-label font-bold text-sm hover:opacity-95 hover:scale-[1.02] transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/10">
-                <span class="material-symbols-outlined text-[18px]"
-                    style="font-variation-settings: 'FILL' 1;">play_arrow</span>
-                Start Session
-            </button>
-        </div>
-
-        <!-- Footer Links -->
-        <div class="flex flex-col gap-1 border-t border-outline-variant/20 pt-4 px-2">
-            <a id="navPlayerToggle"
-                class="flex items-center gap-3 px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-variant/40 hover:text-on-surface font-body text-sm transition-all duration-200 cursor-pointer">
-                <span class="material-symbols-outlined text-[18px]">music_note</span>
-                Player Panel
-            </a>
-            <a id="navAboutBtn"
-                class="flex items-center gap-3 px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-variant/40 hover:text-on-surface font-body text-sm transition-all duration-200 cursor-pointer">
-                <span class="material-symbols-outlined text-[18px]">info</span>
-                About
-            </a>
+        <div class="nav-more" data-words>
+            <button id="startSessionBtn" class="word" type="button">Breathe</button>
+            <button id="navAboutBtn" class="word" type="button">About</button>
         </div>
     </nav>
-
-    <!-- ================= MAIN CONTENT CONTAINER ================= -->
-    <main class="md:ml-64 ml-0 flex-1 flex flex-col h-screen relative z-10">
-
-        <!-- Top Header -->
-        <header
-            class="h-20 flex items-center justify-between pr-8 border-b border-white/5 bg-background/20 backdrop-blur-md">
-            <!-- Hamburger Menu Button for mobile -->
-            <button id="menuToggleBtn"
-                class="md:hidden w-10 h-10 ml-4 rounded-full glass-panel flex items-center justify-center cursor-pointer hover:border-primary/40 hover:bg-surface-container/60 transition-all text-on-surface"
-                title="Toggle Navigation Menu">
-                <span class="material-symbols-outlined text-[24px]">menu</span>
-            </button>
-            <div class="app-greet flex-1 min-w-0">
-                <p class="app-greet-line"><span id="greetPart">Good evening</span><span id="greetName"></span></p>
-                <p class="app-greet-sub" id="greetDate">Take a breath. Say it how it is.</p>
-            </div>
-            <div class="flex items-center gap-4">
-                <!-- Wellbeing Score badge (meter fills from #wellbeingScore) -->
-                <div id="wellbeingPill" class="wb-pill" title="Your wellbeing score, 0 to 100">
-                    <div class="w-2 h-2 rounded-full bg-primary pulse-dot"></div>
-                    <span class="wb-label">Wellbeing <span id="wellbeingScore">—</span></span>
-                    <span class="wb-meter" aria-hidden="true"><i></i></span>
-                </div>
-
-                <!-- Spotify toggle widget icon -->
-                <div id="spotifyIcon"
-                    class="w-10 h-10 rounded-full glass-panel flex items-center justify-center cursor-pointer hover:border-primary/40 hover:bg-surface-container/60 transition-all"
-                    title="Toggle Spotify Player">
-                    <img src="/static/spotify.svg" alt="Spotify"
-                        class="w-4 h-4 opacity-80 hover:opacity-100 transition-opacity">
-                </div>
-
-                <!-- Avatar / Logout Button -->
-                <div id="avatarLogoutBtn"
-                    class="w-10 h-10 rounded-full glass-panel overflow-hidden border border-outline-variant/35 flex items-center justify-center cursor-pointer hover:border-primary/40 transition-all"
-                    title="Sign Out from Moodify">
-                    <span class="material-symbols-outlined text-on-surface-variant/80">person</span>
-                </div>
-            </div>
-        </header>
-
-        <!-- Content Split Area -->
-        <div class="flex-1 flex overflow-hidden md:p-6 p-4 md:gap-6 gap-4 relative">
-
-            <!-- ====== VIEW: CHAT (default) ====== -->
-            <section id="chatView" data-view="chat"
-                class="view-panel flex-1 flex flex-col glass-panel rounded-2xl overflow-hidden border-outline-variant/10 shadow-2xl relative">
-                <!-- Chat header: who you are talking to -->
-                <div class="chat-head">
-                    <span class="chat-avatar"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 26V8.6c0-1.2 1.4-1.8 2.3-.9L16 16.2l8.7-8.5c.9-.9 2.3-.3 2.3.9V26" fill="none" stroke="url(#moodifyMark)" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-                    <div class="min-w-0">
-                        <p class="chat-name">MOODIFY</p>
-                        <p class="chat-sub"><i></i>Listening · English, Hindi &amp; Hinglish</p>
-                    </div>
-                    <button type="button" class="chat-breathe" onclick="document.getElementById('startSessionBtn').click()" title="Open a guided breathing session">
-                        <span class="material-symbols-outlined text-[18px]">air</span><span>Breathe</span>
-                    </button>
-                </div>
-
-                <!-- Chat Logs messages -->
-                <div id="chat" class="flex-1 overflow-y-auto p-6 flex flex-col gap-6 custom-scrollbar">
-                    <!-- Empty Landing State -->
-                    <div id="emptyState" class="empty-state">
-                        <svg class="empty-logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 26V8.6c0-1.2 1.4-1.8 2.3-.9L16 16.2l8.7-8.5c.9-.9 2.3-.3 2.3.9V26" fill="none" stroke="url(#moodifyMark)" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        <h2>How are you feeling today?</h2>
-                        <p>I'm here to listen and help you find the right music therapy.</p>
-                    </div>
-                </div>
-
-                <!-- Floating Chatbar Inputs -->
-                <div class="p-4 border-t border-white/5 bg-surface-dim/40 backdrop-blur-md">
-                    <div class="quick-moods" role="group" aria-label="Start with how you feel">
-                        <button type="button" data-say="I'm feeling really anxious right now.">Anxious</button>
-                        <button type="button" data-say="I'm feeling low today.">Low</button>
-                        <button type="button" data-say="I can't focus on anything.">Can't focus</button>
-                        <button type="button" data-say="Everything feels like too much right now.">Overwhelmed</button>
-                        <button type="button" data-say="Honestly, I'm doing okay today.">Actually okay</button>
-                    </div>
-                    <div id="controls"
-                        class="flex items-center gap-3 px-4 py-2 bg-surface-container-lowest/80 rounded-full border border-white/5 focus-within:border-primary/30 transition-all shadow-inner">
-                        <button
-                            class="iconBtn p-2 rounded-full text-on-surface-variant hover:text-primary hover:bg-surface-variant/40 transition-colors flex items-center justify-center"
-                            id="voiceBtn" title="Toggle Voice Assistant">
-                            <span class="material-symbols-outlined text-[22px]">mic</span>
-                        </button>
-                        <input id="userInput"
-                            class="flex-1 bg-transparent border-none focus:ring-0 text-sm text-on-surface placeholder-on-surface-variant/50 font-body outline-none px-2 h-10"
-                            placeholder="Share how you're feeling..." maxlength="20000" type="text" autocomplete="off" />
-                        <button id="sendBtn"
-                            class="w-10 h-10 rounded-full bg-primary text-on-primary hover:bg-primary-container transition-all flex items-center justify-center shadow-md shadow-primary/20">
-                            <span class="material-symbols-outlined text-[20px]"
-                                style="font-variation-settings: 'FILL' 1;">send</span>
-                        </button>
-                    </div>
-                </div>
-            </section>
-
-            <!-- ====== VIEW: MOOD LOG ====== -->
-            <section id="logsView" data-view="logs"
-                class="view-panel hidden flex-1 flex flex-col glass-panel rounded-2xl overflow-hidden border-outline-variant/10 shadow-2xl relative">
-                <div class="p-6 border-b border-white/5 flex items-center justify-between">
-                    <div class="flex items-center gap-3">
-                        <span class="material-symbols-outlined text-primary text-[22px]">mood</span>
-                        <h2 class="font-display text-lg font-bold text-white tracking-tight">Mood Log</h2>
-                    </div>
-                    <button id="clearLogsBtn"
-                        class="px-3 py-1 text-[10px] font-bold rounded-full border border-red-500/30 text-red-400 hover:bg-red-500/10 transition-all flex items-center gap-1">
-                        <span class="material-symbols-outlined text-[12px]">delete</span>
-                        Clear Logs
-                    </button>
-                </div>
-                <div id="logsContent" class="flex-1 overflow-y-auto p-6 custom-scrollbar">
-                    <div class="logs-empty text-center py-16 text-on-surface-variant/60">
-                        <span
-                            class="material-symbols-outlined text-[48px] mb-3 block opacity-30">sentiment_neutral</span>
-                        <p class="text-sm">Start chatting to build your mood history.</p>
-                    </div>
-                </div>
-            </section>
-
-            <!-- ====== VIEW: ANALYTICS ====== -->
-            <section id="analyticsView" data-view="analytics"
-                class="view-panel hidden flex-1 flex flex-col glass-panel rounded-2xl overflow-hidden border-outline-variant/10 shadow-2xl relative">
-                <div class="p-6 border-b border-white/5 flex items-center justify-between">
-                    <div class="flex items-center gap-3">
-                        <span class="material-symbols-outlined text-primary text-[22px]">insights</span>
-                        <h2 class="font-display text-lg font-bold text-white tracking-tight">Wellbeing Analytics</h2>
-                    </div>
-                    <div class="flex gap-2">
-                        <button data-days="7"
-                            class="analytics-range-btn px-3 py-1 text-[10px] font-bold rounded-full border border-white/10 text-on-surface-variant hover:bg-white/10 transition-all">7D</button>
-                        <button data-days="14"
-                            class="analytics-range-btn px-3 py-1 text-[10px] font-bold rounded-full border border-white/10 text-on-surface-variant hover:bg-white/10 transition-all">14D</button>
-                        <button data-days="30"
-                            class="analytics-range-btn active px-3 py-1 text-[10px] font-bold rounded-full border border-primary/40 text-primary bg-primary/10 transition-all">30D</button>
-                    </div>
-                </div>
-                <div class="flex-1 overflow-y-auto p-6 custom-scrollbar flex flex-col gap-6">
-                    <!-- Chart Container -->
-                    <div class="glass-panel rounded-xl p-5 border border-white/5 relative" style="min-height:280px">
-                        <canvas id="wellbeingChart"></canvas>
-                        <div id="analyticsEmpty"
-                            class="hidden absolute inset-0 flex flex-col items-center justify-center text-center text-on-surface-variant/70 pointer-events-none">
-                            <span class="material-symbols-outlined text-[48px] mb-3 opacity-30">monitoring</span>
-                            <p class="text-sm">Chat a few times to see your wellbeing trend.</p>
-                        </div>
-                    </div>
-                    <!-- Stats Summary -->
-                    <div id="analyticsStats" class="grid grid-cols-3 gap-3">
-                        <div class="glass-panel rounded-xl p-4 text-center border border-white/5">
-                            <span
-                                class="block text-[9px] uppercase tracking-wider text-on-surface-variant font-label mb-1">Avg
-                                Score</span>
-                            <span id="statAvgScore" class="text-xl font-bold text-primary">—</span>
-                        </div>
-                        <div class="glass-panel rounded-xl p-4 text-center border border-white/5">
-                            <span
-                                class="block text-[9px] uppercase tracking-wider text-on-surface-variant font-label mb-1">Messages</span>
-                            <span id="statTotalMsgs" class="text-xl font-bold text-white">—</span>
-                        </div>
-                        <div class="glass-panel rounded-xl p-4 text-center border border-white/5">
-                            <span
-                                class="block text-[9px] uppercase tracking-wider text-on-surface-variant font-label mb-1">Trend</span>
-                            <span id="statTrend" class="text-xl font-bold text-green-400">—</span>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- ====== VIEW: LIBRARY ====== -->
-            <section id="libraryView" data-view="library"
-                class="view-panel hidden flex-1 flex flex-col glass-panel rounded-2xl overflow-hidden border-outline-variant/10 shadow-2xl relative">
-                <div class="p-6 border-b border-white/5 flex items-center gap-3">
-                    <span class="material-symbols-outlined text-primary text-[22px]">auto_stories</span>
-                    <h2 class="font-display text-lg font-bold text-white tracking-tight">Therapy Library</h2>
-                </div>
-                <div id="libraryContent" class="flex-1 overflow-y-auto p-6 custom-scrollbar">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="libraryGrid">
-                        <!-- Library categories rendered by JS -->
-                    </div>
-                </div>
-            </section>
-
-            <!-- ====== VIEW: COMMUNITY ====== -->
-            <section id="communityView" data-view="community"
-                class="view-panel hidden flex-1 flex flex-col glass-panel rounded-2xl overflow-hidden border-outline-variant/10 shadow-2xl relative">
-                <div class="p-6 border-b border-white/5 flex items-center gap-3">
-                    <span class="material-symbols-outlined text-primary text-[22px]">group</span>
-                    <h2 class="font-display text-lg font-bold text-white tracking-tight">Wellness Community</h2>
-                </div>
-                <div id="communityPosts" class="flex-1 overflow-y-auto p-6 custom-scrollbar flex flex-col gap-4">
-                    <!-- Posts rendered by JS -->
-                </div>
-                <!-- Community Post Input -->
-                <div class="p-4 border-t border-white/5 bg-surface-dim/40 backdrop-blur-md">
-                    <div class="flex items-center gap-3">
-                        <select id="communityMoodTag"
-                            class="bg-surface-container-lowest border border-white/5 rounded-full px-3 py-2 text-xs text-on-surface-variant outline-none focus:border-primary/30 transition-colors">
-                            <option value="">Mood tag</option>
-                            <option value="happy">😊 Happy</option>
-                            <option value="calm">😌 Calm</option>
-                            <option value="sad">😢 Sad</option>
-                            <option value="anxious">😰 Anxious</option>
-                            <option value="grateful">🙏 Grateful</option>
-                            <option value="hopeful">🌟 Hopeful</option>
-                        </select>
-                        <input id="communityInput"
-                            class="flex-1 bg-surface-container-lowest border border-white/5 rounded-full px-4 py-2 text-sm text-on-surface placeholder-on-surface-variant/50 outline-none focus:border-primary/30 transition-colors"
-                            placeholder="Share anonymously. Posts disappear after 15 minutes." maxlength="1000" type="text" autocomplete="off" />
-                        <button id="communityPostBtn"
-                            class="w-10 h-10 rounded-full bg-primary text-on-primary hover:bg-primary-container transition-all flex items-center justify-center shadow-md shadow-primary/20">
-                            <span class="material-symbols-outlined text-[20px]"
-                                style="font-variation-settings: 'FILL' 1;">send</span>
-                        </button>
-                    </div>
-                </div>
-            </section>
-
-            <!-- RIGHT PANEL: Spotify Drawer Companion -->
-            <aside id="miniPlayer" class="spotify-wrapper active w-80 flex flex-col gap-6 transition-all duration-300">
-                <!-- Spotify Player Card -->
-                <div class="glass-panel rounded-2xl p-5 border-outline-variant/10 shadow-lg flex flex-col gap-4">
-
-                    <!-- Spotify Authentication Fallback -->
-                    <div id="spotifyFallback"
-                        class="spotify-fallback text-center py-4 bg-surface-container-low/50 rounded-xl border border-white/5">
-                        <p class="text-xs text-on-surface-variant mb-3 font-medium">Connect Spotify to listen to therapy
-                            tracks</p>
-                        <a href="/spotify-login"
-                            class="spotify-login-btn inline-block px-5 py-2 bg-primary text-on-primary text-xs font-semibold rounded-full hover:bg-primary-container transition-colors shadow-md shadow-primary/25">Connect</a>
-                    </div>
-
-                    <!-- Spotify Connected Badge (shown after auth) -->
-                    <div id="spotifyConnectedBadge"
-                        class="hidden text-center py-3 px-4 bg-surface-container-low/50 rounded-xl border border-white/10">
-                        <div class="flex items-center justify-center gap-2">
-                            <span class="material-symbols-outlined text-[16px] text-white"
-                                style="font-variation-settings: 'FILL' 1;">check_circle</span>
-                            <span class="text-xs text-white font-semibold tracking-wide">Spotify Connected</span>
-                        </div>
-                    </div>
-
-                    <!-- Song Search bar -->
-                    <div class="search-row flex gap-2">
-                        <input id="musicSearch"
-                            class="flex-1 px-4 py-2 text-xs rounded-full bg-surface-container-lowest border border-white/5 text-on-surface placeholder-on-surface-variant/40 outline-none focus:border-primary/40 transition-colors"
-                            placeholder="Search song or artist..." type="text" />
-                        <button id="searchPlayBtn"
-                            class="w-8 h-8 rounded-full bg-surface-container-high hover:bg-surface-variant transition-colors flex items-center justify-center"
-                            title="Search and play">
-                            <span class="material-symbols-outlined text-[16px] text-on-surface">search</span>
-                        </button>
-                    </div>
-
-                    <!-- Album Cover Art Frame -->
-                    <div class="album-section relative w-full aspect-square rounded-xl overflow-hidden shadow-lg group">
-                        <img id="trackImage" alt="Album Cover"
-                            class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-                            src="/static/album-default.svg" />
-                        <div
-                            class="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent pointer-events-none">
-                        </div>
-
-                        <!-- Track Details overlay -->
-                        <div class="absolute bottom-3 left-3 right-3 pointer-events-none">
-                            <h4 id="trackTitle" class="font-display font-semibold text-on-surface text-sm truncate">No
-                                song playing</h4>
-                            <p id="trackArtist" class="text-[10px] text-on-surface-variant font-label truncate mt-0.5">
-                                Moodify Player</p>
-                        </div>
-                    </div>
-
-                    <!-- Progress Tracker Slider -->
-                    <div class="flex flex-col gap-1.5">
-                        <input id="songSlider"
-                            class="w-full h-1 bg-surface-container rounded-full outline-none appearance-none cursor-pointer accent-primary"
-                            type="range" min="0" max="100" value="0" />
-                        <div class="flex justify-between text-[9px] text-on-surface-variant font-label">
-                            <span id="currentTime">0:00</span>
-                            <span id="totalTime">0:00</span>
-                        </div>
-                    </div>
-
-                    <!-- Playback controls -->
-                    <div class="flex items-center justify-center gap-6">
-                        <button id="prevBtn" class="text-on-surface-variant hover:text-on-surface transition-colors"
-                            title="Previous track">
-                            <span class="material-symbols-outlined text-[24px]">skip_previous</span>
-                        </button>
-                        <button id="playPauseBtn"
-                            class="w-12 h-12 rounded-full bg-primary text-on-primary hover:bg-primary-container hover:scale-[1.03] transition-all flex items-center justify-center shadow-lg shadow-primary/30"
-                            title="Play / Pause">
-                            <span id="playPauseIcon" class="material-symbols-outlined text-[28px]"
-                                style="font-variation-settings: 'FILL' 1;">play_arrow</span>
-                        </button>
-                        <button id="nextBtn" class="text-on-surface-variant hover:text-on-surface transition-colors"
-                            title="Next track">
-                            <span class="material-symbols-outlined text-[24px]">skip_next</span>
-                        </button>
-                    </div>
-
-                    <!-- Volume Bar -->
-                    <div class="volume-container flex items-center gap-2 pt-2 border-t border-white/5">
-                        <span class="material-symbols-outlined text-[16px] text-on-surface-variant">volume_up</span>
-                        <input id="volumeSlider"
-                            class="flex-1 h-1 bg-surface-container rounded-full outline-none appearance-none cursor-pointer accent-primary"
-                            type="range" min="0" max="100" value="60" />
-                    </div>
-
-                </div>
-
-                <!-- Footer Attribution -->
-                <div class="text-center mt-auto pb-1 text-on-surface-variant/40 select-none pointer-events-none">
-                    <p class="text-[10px] tracking-wide font-body">MADE FOR ❤️</p>
-                    <p class="text-xs font-bold mt-1 tracking-widest text-on-surface-variant/70"
-                       >SKY</p>
-                </div>
-            </aside>
-
-        </div>
-    </main>
-
-    <!-- ================= VOICE ASSISTANT MODAL ================= -->
-    <div id="voiceModal" class="voiceModal hidden">
-        <div class="voiceBox">
-            <div class="w-full flex justify-between items-center mb-5 pb-3 border-b border-white/5">
-                <span class="font-display font-semibold text-sm text-on-surface">Voice Mode</span>
-                <button id="closeVoiceBtn" class="text-on-surface-variant hover:text-on-surface transition-colors">
-                    <span class="material-symbols-outlined text-[20px]">close</span>
-                </button>
-            </div>
-
-            <div id="voiceVisualizer" class="flex items-center justify-center h-28 w-full hidden">
-                <!-- Pulsating glowing gradient Siri orb -->
-                <div id="siriOrb" class="siri-orb"></div>
-            </div>
-
-            <div id="voiceStatus" class="voice-status text-sm text-on-surface-variant min-h-[20px] my-2">
-                Click Start to activate microphone
-            </div>
-
-            <div class="w-full flex justify-center pt-2">
-                <button id="startVoiceBtn"
-                    class="px-8 py-3 bg-primary text-on-primary font-semibold text-xs rounded-full hover:bg-primary-fixed-dim transition-all shadow-md shadow-primary/20 w-44">Start
-                    Assistant</button>
-                <button id="stopVoiceBtn" class="hidden">Stop</button>
-            </div>
-        </div>
+    <div class="tools">
+        <span class="score hidden" title="Your wellbeing score, 0 to 100. An estimate, not a diagnosis."><span class="sr">Wellbeing score </span><span id="wellbeingScore">—</span><span aria-hidden="true"> / 100</span></span>
+        <button id="spotifyIcon" class="word" type="button" aria-label="Open the music player"><span id="musicLabel">Music</span></button>
+        <button id="avatarLogoutBtn" class="avatar" type="button" aria-label="Sign out"></button>
+        <button id="menuToggleBtn" class="icon" type="button" aria-label="Menu" aria-expanded="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 8h18"/><path d="M3 16h18"/></svg>
+        </button>
     </div>
+</header>
 
-    <!-- ================= EMERGENCY DIALOG OVERLAY ================= -->
-    <div id="emergencyPopup" role="alertdialog" aria-modal="true" aria-labelledby="emergencyTitle"
-        aria-describedby="emergencyMessage" style="display: none;">
-        <div class="emergency-box">
-            <h2 id="emergencyTitle" class="font-display font-bold text-xl text-red-400 mb-3 flex items-center justify-center gap-2">
-                <span class="material-symbols-outlined text-[22px]">favorite</span> You matter.
-            </h2>
-            <p id="emergencyMessage" class="text-xs leading-relaxed text-on-surface-variant/90 mb-6">
-                You don't have to handle this alone. Trained counsellors are free to talk to, right now.
-            </p>
-            <div class="emergency-lines">
-                <a href="tel:14416"><strong>Call 14416</strong><span>Tele-MANAS, India. Free, 24 hours, many languages.</span></a>
-                <a href="tel:112"><strong>Call 112</strong><span>India emergency services, if you are in immediate danger.</span></a>
-                <a href="https://findahelpline.com" target="_blank" rel="noopener"><strong>Outside India</strong><span>Find a local helpline at findahelpline.com</span></a>
+<main class="stage">
+    <!-- ====== TALK ====== -->
+    <section id="chatView" data-view="chat" class="view-panel talk fresh" aria-label="Talk">
+        <div id="chat" class="scroll" role="log" aria-label="Conversation" tabindex="-1" data-words></div>
+        <form id="controls" class="composer">
+            <p class="hello" data-words><span id="greetPart">Hello</span><span id="greetName"></span>.</p>
+            <div class="field">
+                <div class="mirror" aria-hidden="true" data-words></div>
+                <textarea id="userInput" rows="1" maxlength="20000" aria-label="How are you feeling?" placeholder="How are you feeling?" enterkeyhint="send" autocomplete="off"></textarea>
             </div>
-            <button onclick="closeEmergency()"
-                class="px-6 py-2.5 bg-red-500 text-white text-xs font-bold rounded-full hover:bg-red-600 transition-colors shadow-md shadow-red-500/10">Close</button>
+            <div class="under">
+                <button id="sendBtn" class="pill" type="submit">Send</button>
+                <button id="voiceBtn" class="word" type="button">Speak instead</button>
+            </div>
+        </form>
+        <div class="moods" role="group" aria-label="Start with how you feel">
+            <button class="word" type="button" data-mood="anxious" data-say="I'm feeling really anxious right now.">Anxious</button>
+            <button class="word" type="button" data-mood="heavy" data-say="I'm feeling low today.">Low</button>
+            <button class="word" type="button" data-mood="restless" data-say="I can't focus on anything.">Can't focus</button>
+            <button class="word" type="button" data-mood="heavy" data-say="Everything feels like too much right now.">Overwhelmed</button>
+            <button class="word" type="button" data-mood="steady" data-say="Honestly, I'm doing okay today.">Actually okay</button>
         </div>
-    </div>
+    </section>
 
-    <!-- ================= BREATHING SESSION OVERLAY ================= -->
-    <div id="breathingOverlay" class="breathing-overlay hidden">
-        <div class="breathing-box">
-            <button id="closeBreathingBtn"
-                class="absolute top-5 right-5 w-8 h-8 rounded-full border border-white/10 flex items-center justify-center bg-white/5 hover:bg-white/10 text-white transition-all cursor-pointer z-10">
-                <span class="material-symbols-outlined text-[18px]">close</span>
-            </button>
-            <div class="breathing-orb-container">
-                <div id="breathingOrb" class="breathing-orb"></div>
-            </div>
-            <div id="breathingPhase" class="text-white font-display text-2xl font-bold tracking-wide mt-8 select-none">
-                Get Ready</div>
-            <div id="breathingTimer" class="text-on-surface-variant text-sm font-label mt-2 select-none">Press start to
-                begin</div>
-            <div id="breathingRating" class="breathing-rating">
-                <label id="breathingRatingLabel" for="breathingRatingInput">How do you feel right now?</label>
-                <input id="breathingRatingInput" type="range" min="0" max="100" value="50">
-                <div><span>Very low</span><span>Very good</span></div>
-            </div>
-            <div class="flex gap-4 mt-8">
-                <button id="saveBreathingBtn"
-                    class="hidden px-8 py-3 bg-primary text-on-primary font-semibold text-xs rounded-full hover:bg-primary-fixed-dim transition-all shadow-md shadow-primary/20">Save
-                    session</button>
-                <button id="startBreathingBtn"
-                    class="px-8 py-3 bg-primary text-on-primary font-semibold text-xs rounded-full hover:bg-primary-fixed-dim transition-all shadow-md shadow-primary/20">Start
-                    Breathing</button>
-            </div>
-            <div id="breathingCycles" class="text-[10px] text-on-surface-variant/60 mt-4 select-none">3 cycles · 36
-                seconds</div>
+    <!-- ====== MOOD LOG ====== -->
+    <section id="logsView" data-view="logs" class="view-panel hidden" aria-labelledby="logsTitle">
+        <div class="head">
+            <h2 id="logsTitle" class="title" data-words>Mood log</h2>
+            <button id="clearLogsBtn" class="word" type="button">Clear logs</button>
         </div>
+        <div id="logsContent" class="scroll" data-words></div>
+    </section>
+
+    <!-- ====== ANALYTICS ====== -->
+    <section id="analyticsView" data-view="analytics" class="view-panel hidden" aria-labelledby="analyticsTitle">
+        <div class="head">
+            <h2 id="analyticsTitle" class="title" data-words>Analytics</h2>
+            <div class="days marked" role="group" aria-label="Period">
+                <button data-days="7" class="analytics-range-btn word" type="button" aria-pressed="false">7 days</button>
+                <button data-days="14" class="analytics-range-btn word" type="button" aria-pressed="false">14 days</button>
+                <button data-days="30" class="analytics-range-btn word active" type="button" aria-pressed="true">30 days</button>
+                <i class="mark"></i>
+            </div>
+        </div>
+        <div class="scroll trend" data-words>
+            <div class="stats">
+                <div><b id="statAvgScore">—</b>average score</div>
+                <div><b id="statTotalMsgs">—</b>messages</div>
+                <div><b id="statTrend">—</b>change in this period</div>
+            </div>
+            <div class="chart">
+                <canvas id="wellbeingChart" role="img" aria-label="Your wellbeing score by day"></canvas>
+                <p id="analyticsEmpty" class="empty hidden">Talk a few times and your wellbeing trend will show here.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- ====== LIBRARY ====== -->
+    <section id="libraryView" data-view="library" class="view-panel hidden" aria-labelledby="libraryTitle">
+        <h2 id="libraryTitle" class="sr">Library</h2>
+        <div id="libraryContent" class="scroll" data-words>
+            <div id="libraryGrid"></div>
+        </div>
+    </section>
+
+    <!-- ====== COMMUNITY ====== -->
+    <section id="communityView" data-view="community" class="view-panel hidden" aria-labelledby="communityTitle">
+        <div class="head"><h2 id="communityTitle" class="title" data-words>Community</h2></div>
+        <div id="communityPosts" class="scroll" data-words></div>
+        <div class="post" data-words>
+            <select id="communityMoodTag" class="line" aria-label="Mood tag">
+                <option value="">Mood tag</option>
+                <option value="happy">Happy</option>
+                <option value="calm">Calm</option>
+                <option value="sad">Sad</option>
+                <option value="anxious">Anxious</option>
+                <option value="grateful">Grateful</option>
+                <option value="hopeful">Hopeful</option>
+            </select>
+            <input id="communityInput" class="line" type="text" maxlength="1000" autocomplete="off" aria-label="Your post" placeholder="Share anonymously. Gone in 15 minutes.">
+            <button id="communityPostBtn" class="pill" type="button">Post</button>
+        </div>
+    </section>
+</main>
+
+<!-- ================= MUSIC ================= -->
+<aside id="miniPlayer" class="sheet" aria-label="Music player">
+    <div class="sheet-head">
+        <h2>Music</h2>
+        <button id="closePlayerBtn" class="icon" type="button" aria-label="Close the player"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
     </div>
+    <div id="spotifyFallback">
+        <p>Connect Spotify Premium to hear music here.</p>
+        <a class="pill" href="/spotify-login" style="margin-top:14px">Connect Spotify</a>
+    </div>
+    <p id="spotifyConnectedBadge" class="hidden">Spotify is connected.</p>
+    <div class="find">
+        <input id="musicSearch" class="line" type="search" placeholder="Song or artist" aria-label="Song or artist">
+        <button id="searchPlayBtn" class="word" type="button">Play</button>
+    </div>
+    <img id="trackImage" src="/static/album-default.svg" alt="">
+    <div>
+        <h3 id="trackTitle">Nothing playing</h3>
+        <p id="trackArtist">Ask for a song, or pick a room in the library.</p>
+    </div>
+    <div>
+        <input id="songSlider" type="range" min="0" max="100" value="0" aria-label="Position in the song" style="--v:0%">
+        <div class="times"><span id="currentTime">0:00</span><span id="totalTime">0:00</span></div>
+    </div>
+    <div class="keys">
+        <button id="prevBtn" class="icon" type="button" aria-label="Previous"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5h2.4v14H5zM20 5v14L9 12z"/></svg></button>
+        <button id="playPauseBtn" class="icon" type="button" aria-label="Play or pause">
+            <svg class="play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>
+            <svg class="pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4.5h4v15H6zM14 4.5h4v15h-4z"/></svg>
+        </button>
+        <button id="nextBtn" class="icon" type="button" aria-label="Next"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.6 5H19v14h-2.4zM4 5l11 7-11 7z"/></svg></button>
+    </div>
+    <label class="loud">Volume <input id="volumeSlider" type="range" min="0" max="100" value="60" style="--v:60%"></label>
+</aside>
 
-    <!-- ================= TOASTS NOTIFICATIONS ================= -->
-    <div id="toastContainer" class="toast-container"></div>
+<!-- ================= ABOUT ================= -->
+<aside id="aboutPanel" class="sheet" aria-label="About MOODIFY.ai">
+    <div class="sheet-head">
+        <h2>About</h2>
+        <button id="closeAboutBtn" class="icon" type="button" aria-label="Close About"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+    </div>
+    <p>MOODIFY.ai is an AI companion you can talk to by text or voice, in English, Hindi or Hinglish. It replies honestly, estimates how you are doing, and plays music through your own Spotify account to match.</p>
+    <div>
+        <h3>How to use it</h3>
+        <ul>
+            <li>Talk by typing or speaking. Your chats and mood history are saved to your account.</li>
+            <li>Connect Spotify Premium, then ask for a song, an artist or a mood.</li>
+            <li>The colours behind the words follow how you feel.</li>
+        </ul>
+    </div>
+    <div>
+        <h3>Why it exists</h3>
+        <p>The right song and a straight answer can help on a hard day, and you should be able to say so in the language you actually think in.</p>
+    </div>
+    <div>
+        <h3>What it is not</h3>
+        <p>It is not a medical or psychological service, and the wellbeing score is an AI estimate, not a diagnosis. In a crisis in India, call <a href="tel:14416">14416</a> (Tele-MANAS, free, 24 hours).</p>
+    </div>
+    <p><a href="/privacy">What we store, who processes it, and how to delete it</a></p>
+</aside>
 
-    <!-- MAIN SCRIPT -->
-    <script src="/static/script.js?v=8" defer></script>
+<!-- ================= VOICE ================= -->
+<div id="voiceModal" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Voice">
+    <button id="closeVoiceBtn" class="icon" type="button" aria-label="Close voice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+    <p id="voiceStatus" class="middle" aria-live="polite" data-words>Ready when you are.</p>
+    <div class="foot"><button id="startVoiceBtn" class="pill" type="button">Turn on the microphone</button></div>
+</div>
 
-    <!-- UI HELPERS: greeting, quick mood starters, wellbeing meter -->
-    <script>
-        (function () {
-            var h = new Date().getHours();
-            var part = h < 5 ? "Still up" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
-            var gp = document.getElementById("greetPart"); if (gp) gp.textContent = part;
-            var gd = document.getElementById("greetDate");
-            if (gd) gd.textContent = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
+<!-- ================= BREATHING ================= -->
+<div id="breathingOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Breathing">
+    <button id="closeBreathingBtn" class="icon" type="button" aria-label="Close breathing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+    <p class="middle" aria-live="polite" data-words><span id="breathingPhase">Breathe with the light</span><small id="breathingTimer"></small></p>
+    <div class="foot">
+        <div id="breathingRating" class="rate" data-words>
+            <label id="breathingRatingLabel" for="breathingRatingInput">How do you feel right now?</label>
+            <input id="breathingRatingInput" type="range" min="0" max="100" value="50">
+            <div><span>Very low</span><span>Very good</span></div>
+        </div>
+        <button id="saveBreathingBtn" class="pill hidden" type="button">Save session</button>
+        <button id="startBreathingBtn" class="pill" type="button">Start breathing</button>
+    </div>
+</div>
 
-            document.querySelectorAll(".quick-moods button").forEach(function (b) {
-                b.addEventListener("click", function () {
-                    var input = document.getElementById("userInput");
-                    if (!input || typeof sendMessage !== "function") return;
-                    input.value = b.dataset.say;
-                    sendMessage();
-                });
-            });
+<!-- ================= CRISIS ================= -->
+<div id="emergencyPopup" role="alertdialog" aria-modal="true" aria-labelledby="emergencyTitle" aria-describedby="emergencyMessage">
+    <div class="emergency-box">
+        <h2 id="emergencyTitle">You matter.</h2>
+        <p id="emergencyMessage">You don't have to handle this alone. Trained counsellors are free to talk to, right now.</p>
+        <div class="emergency-lines">
+            <a href="tel:14416"><strong>Call 14416</strong><span>Tele-MANAS, India. Free, 24 hours, many languages.</span></a>
+            <a href="tel:112"><strong>Call 112</strong><span>India emergency services, if you are in immediate danger.</span></a>
+            <a href="https://findahelpline.com" target="_blank" rel="noopener"><strong>Outside India</strong><span>Find a local helpline at findahelpline.com</span></a>
+        </div>
+        <button id="closeEmergencyBtn" class="pill" type="button">Close</button>
+    </div>
+</div>
 
-            var score = document.getElementById("wellbeingScore");
-            var pill = document.getElementById("wellbeingPill");
-            function paint() {
-                var n = parseInt(score.textContent, 10);
-                if (isNaN(n)) { pill.style.setProperty("--wb", "0%"); pill.removeAttribute("data-band"); return; }
-                n = Math.max(0, Math.min(100, n));
-                pill.style.setProperty("--wb", n + "%");
-                pill.setAttribute("data-band", n <= 40 ? "low" : n <= 60 ? "mid" : "high");
-            }
-            if (score && pill) { paint(); new MutationObserver(paint).observe(score, { childList: true, characterData: true, subtree: true }); }
+<div id="toastContainer" class="toast-container" role="status"></div>
 
-            // Phones: keep the chat visible on open; the header Spotify button slides the player in
-            if (window.matchMedia("(max-width: 767px)").matches) {
-                var mp = document.getElementById("miniPlayer"); if (mp) mp.classList.remove("active");
-            }
-        })();
-    </script>
-    <!-- TOAST ACTION FUNCTION -->
-    <script>
-        function showToast(message) {
-            const container = document.getElementById('toastContainer');
-            if (!container) return;
-            const toast = document.createElement('div');
-            toast.className = 'toast';
-            toast.innerHTML = `<span class="material-symbols-outlined text-primary text-[18px]">info</span><span class="text-xs font-medium"></span>`;
-            toast.lastElementChild.textContent = message;
-            container.appendChild(toast);
-            setTimeout(() => {
-                toast.classList.add('show');
-            }, 20);
-            setTimeout(() => {
-                toast.classList.remove('show');
-                setTimeout(() => toast.remove(), 300);
-            }, 3200);
-        }
-    </script>
+<script src="/static/light.js?v=1" defer></script>
+<script src="/static/script.js?v=9" defer></script>
+<script src="https://sdk.scdn.co/spotify-player.js" defer></script>
 </body>
-
 </html>

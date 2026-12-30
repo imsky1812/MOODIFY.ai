@@ -24,7 +24,6 @@ let searchLock = false
 let isAuthenticated = false;
 let googleClientId = "";
 let isWelcomeGreeted = false;
-window.currentMistColor = null;
 let hasAutoPlayedInitial = false;
 let isAutoPlayingWellbeing = true;
 
@@ -49,12 +48,7 @@ async function checkAuthStatus() {
         if (data.logged_in) {
             isAuthenticated = true;
             updateAuthUI(data.user);
-            // Skip slide animation on reload so it's instantaneous
-            const landing = document.getElementById("landingPage");
-            if (landing) {
-                landing.style.transition = "none";
-                landing.classList.add("slide-up-exit");
-            }
+            enterApp();
             initCompanion();
         } else {
             isAuthenticated = false;
@@ -68,12 +62,21 @@ async function checkAuthStatus() {
     }
 }
 
+function enterApp() {
+    document.body.classList.add("in");
+    document.getElementById("landingPage").classList.add("slide-up-exit");
+    setScene();
+    placeMarks();
+    // Ready to type, once it can be seen. Not on phones, where the keyboard would cover the page.
+    if (matchMedia("(hover: hover) and (pointer: fine)").matches) setTimeout(() => input.focus({ preventScroll: true }), 80);
+}
+
 function initGoogleAuth() {
     if (!googleClientId) {
         console.warn("No GOOGLE_CLIENT_ID configured in backend.");
         const container = document.getElementById("googleBtnContainer");
         if (container) {
-            container.innerHTML = `<span class="text-[10px] text-on-surface-variant/50">Unconfigured</span>`;
+            container.textContent = "Google sign-in isn't set up on this server.";
         }
         return;
     }
@@ -92,8 +95,8 @@ function initGoogleAuth() {
         google.accounts.id.renderButton(
             document.getElementById("googleBtnContainer"),
             {
-                theme: "filled_black",
-                size: "medium",
+                theme: "outline",
+                size: "large",
                 shape: "pill",
                 text: "signin_with"
             }
@@ -114,80 +117,39 @@ async function handleCredentialResponse(response) {
         if (res.ok) {
             const data = await res.json();
             isAuthenticated = true;
-            showToast(`Logged in successfully! Welcome, ${data.user.name}`);
             updateAuthUI(data.user);
-            
-            const promptMsg = document.getElementById("authPromptMsg");
-            if (promptMsg) {
-                promptMsg.innerHTML = `<span class="text-green-400 font-bold">✓ UNLOCKED</span>. Press Spacebar or click Let's Start to begin!`;
-            }
-            const lockIcon = document.getElementById("lockStatusIcon");
-            if (lockIcon) {
-                lockIcon.textContent = "lock_open";
-                lockIcon.classList.add("text-green-400");
-            }
-            
+            document.getElementById("letsStartBtn").focus();
             initCompanion();
         } else {
-            showToast("Google authentication failed.");
+            showToast("Google sign-in didn't work. Please try again.");
         }
     } catch (err) {
         console.error("Login verification request failed:", err);
-        showToast("Server error during login.");
+        showToast("The server didn't answer. Please try again.");
     }
 }
 
 function updateAuthUI(user) {
-    // Header greeting: add the first name once signed in
-    const greetName = document.getElementById("greetName");
-    if (greetName) greetName.textContent = (user && user.name) ? ", " + String(user.name).split(" ")[0] : "";
+    const signedIn = Boolean(user);
+    document.getElementById("landingPage").classList.remove("waiting");
+    document.getElementById("greetName").textContent = user?.name ? ", " + String(user.name).split(" ")[0] : "";
 
-    const authContainer = document.getElementById("googleHeaderBtn");
-    if (!authContainer) return;
-    
-    const musicTherapyText = document.getElementById("musicTherapyText");
-    
-    if (user) {
-        authContainer.innerHTML = `
-            <div class="flex items-center gap-2 bg-surface-container/60 border border-white/5 px-4 py-1.5 rounded-full text-xs text-on-surface">
-                <span class="w-1.5 h-1.5 rounded-full bg-green-400 pulse-dot"></span>
-                <span class="font-semibold tracking-wide">Secure Session</span>
-            </div>
-        `;
-        
-        // Update the dashboard avatar styling if authenticated
-        const avatarBtn = document.getElementById("avatarLogoutBtn");
-        if (avatarBtn) {
-            avatarBtn.title = `Signed in as ${user.name}. Click to Logout.`;
-            if (user.picture) {
-                avatarBtn.innerHTML = `<img src="${escapeHtml(user.picture)}" alt="${escapeHtml(user.name)}" class="w-full h-full object-cover">`;
-            } else {
-                avatarBtn.innerHTML = `<span class="material-symbols-outlined text-green-400">person</span>`;
-            }
-        }
+    // The door shows either Google's button or the way in
+    document.getElementById("googleBtnContainer").classList.toggle("hidden", signedIn);
+    document.getElementById("letsStartBtn").classList.toggle("hidden", !signedIn);
+    const signedInAs = document.getElementById("authPromptMsg");
+    signedInAs.classList.toggle("hidden", !signedIn);
+    signedInAs.textContent = signedIn ? `Signed in as ${user.name}` : "";
 
-        // Apply Spotify green glowing gradient
-        if (musicTherapyText) {
-            musicTherapyText.classList.remove("from-white", "via-white/80", "to-white/40");
-            musicTherapyText.classList.add("spotify-glow-text");
-        }
-    } else {
-        authContainer.innerHTML = `
-            <div id="googleBtnContainer" class="scale-90 hover:scale-95 transition-transform duration-200"></div>
-        `;
-        
-        // Reset dashboard avatar
-        const avatarBtn = document.getElementById("avatarLogoutBtn");
-        if (avatarBtn) {
-            avatarBtn.title = "Sign Out from Moodify";
-            avatarBtn.innerHTML = `<span class="material-symbols-outlined text-on-surface-variant/80">person</span>`;
-        }
-
-        // Restore default silver-white gradient
-        if (musicTherapyText) {
-            musicTherapyText.classList.remove("spotify-glow-text");
-            musicTherapyText.classList.add("from-white", "via-white/80", "to-white/40");
-        }
+    const avatar = document.getElementById("avatarLogoutBtn");
+    avatar.title = signedIn ? `Signed in as ${user.name}. Click to sign out.` : "Sign out";
+    avatar.textContent = String(user?.name || "").charAt(0).toUpperCase();
+    if (user?.picture) {
+        const img = new Image();
+        img.referrerPolicy = "no-referrer";
+        img.alt = "";
+        img.onload = () => avatar.replaceChildren(img);
+        img.src = user.picture;
     }
 }
 
@@ -204,31 +166,17 @@ async function logout() {
 
 function triggerSlideUp() {
     if (!isAuthenticated) {
-        const btn = document.getElementById("letsStartBtn");
-        const lock = document.getElementById("lockStatusIcon");
-        if (btn) btn.classList.add("auth-warning");
-        if (lock) lock.classList.add("auth-warning");
-        showToast("Please sign in with Google in the header to unlock the companion.");
-        setTimeout(() => {
-            if (btn) btn.classList.remove("auth-warning");
-            if (lock) lock.classList.remove("auth-warning");
-        }, 450);
+        showToast("Please sign in with Google first.");
         return;
     }
-    
-    const landing = document.getElementById("landingPage");
-    if (landing) {
-        landing.style.transition = ""; 
-        landing.classList.add("slide-up-exit");
-        showToast("Companion unlocked. Elevating resonance levels...");
-        // Trigger welcome greetings once entered
-        if (!isWelcomeGreeted) {
-            isWelcomeGreeted = true;
-            // Past messages first, then the greeting below them
-            historyReady.finally(welcomeUser);
-        }
-        checkAndAutoPlay();
+    enterApp();
+    Light.push(innerWidth * 0.3, innerHeight * 0.6, 0, 0.2, 0.5, 1);
+    if (!isWelcomeGreeted) {
+        isWelcomeGreeted = true;
+        // Past messages first, then the greeting below them
+        historyReady.finally(welcomeUser);
     }
+    checkAndAutoPlay();
 }
 
 let historyReady = Promise.resolve();
@@ -246,8 +194,10 @@ async function loadChatHistory() {
     try {
         const [historyRes, scoreRes] = await Promise.all([fetch("/api/history"), fetch("/current-score")]);
         const { history = [] } = await historyRes.json();
-        history.slice(-50).forEach(m => addMessage(m.text, m.role === "user" ? "user" : "bot"));
-        showWellbeing((await scoreRes.json()).score);
+        history.slice(-50).forEach(m => addMessage(m.text, m.role === "user" ? "user" : "bot", true));
+        const { score } = await scoreRes.json();
+        showWellbeing(score);
+        feelFrom({ wellbeing_score: score });
     } catch (e) {
         console.error("Could not load chat history:", e);
     }
@@ -255,126 +205,101 @@ async function loadChatHistory() {
 
 function showWellbeing(score) {
     const el = document.getElementById("wellbeingScore");
-    if (el) el.innerText = Number.isFinite(score) ? score : "—";
+    if (!el) return;
+    el.innerText = Number.isFinite(score) ? score : "—";
+    el.parentElement.classList.toggle("hidden", !Number.isFinite(score));
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-    // Check Authentication Status
     checkAuthStatus();
 
-    // Attach Start transition listener
-    const startBtn = document.getElementById("letsStartBtn");
-    if (startBtn) {
-        startBtn.addEventListener("click", triggerSlideUp);
-    }
+    document.getElementById("letsStartBtn").addEventListener("click", triggerSlideUp);
+    document.getElementById("avatarLogoutBtn").addEventListener("click", () => {
+        if (confirm("Are you sure you want to sign out from Moodify?")) logout();
+    });
+    document.getElementById("clearLogsBtn").addEventListener("click", clearMoodLogs);
+    document.getElementById("closeEmergencyBtn").addEventListener("click", closeEmergency);
 
-    // Avatar Logout click listener
-    const avatarBtn = document.getElementById("avatarLogoutBtn");
-    if (avatarBtn) {
-        avatarBtn.addEventListener("click", () => {
-            if (confirm("Are you sure you want to sign out from Moodify?")) {
-                logout();
-            }
-        });
-    }
-
-    // Spacebar listener for slide up transition
+    // The spacebar also opens the app
     window.addEventListener("keydown", (e) => {
-        if (e.code === "Space" || e.keyCode === 32) {
-            const active = document.activeElement;
-            if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable)) {
-                return;
-            }
-            const landing = document.getElementById("landingPage");
-            if (landing && !landing.classList.contains("slide-up-exit")) {
-                e.preventDefault();
-                triggerSlideUp();
-            }
-        }
+        if (e.code !== "Space" || document.body.classList.contains("in")) return;
+        if (document.activeElement?.closest("button, a, input, textarea")) return;
+        e.preventDefault();
+        triggerSlideUp();
     });
 
-    // Contact Us and About Sliding Panel Listeners
-    const contactUsBtn = document.getElementById("contactUsBtn");
-    const navAboutBtn = document.getElementById("navAboutBtn");
-    const aboutPanel = document.getElementById("aboutPanel");
-    const closeAboutBtn = document.getElementById("closeAboutBtn");
-
-    if (contactUsBtn) {
-        contactUsBtn.addEventListener("click", (e) => {
-            e.preventDefault();
-            navigator.clipboard.writeText("sarveshkyadav18@gmail.com").then(() => {
-                const originalText = contactUsBtn.textContent;
-                contactUsBtn.innerHTML = `Email Copied! <span class="material-symbols-outlined text-[14px]">done</span>`;
-                showToast("Admin email copied to clipboard!");
-                setTimeout(() => {
-                    contactUsBtn.textContent = "Contact Us";
-                }, 2000);
-            }).catch(err => {
-                console.error("Failed to copy email:", err);
-                showToast("sarveshkyadav18@gmail.com");
-            });
-        });
-    }
-
-    if (navAboutBtn && aboutPanel) {
-        navAboutBtn.addEventListener("click", (e) => {
-            e.preventDefault();
-            aboutPanel.classList.remove("translate-x-full");
-        });
-    }
-
-    if (closeAboutBtn && aboutPanel) {
-        closeAboutBtn.addEventListener("click", (e) => {
-            e.preventDefault();
-            aboutPanel.classList.add("translate-x-full");
-        });
-    }
-
-    document.addEventListener("click", (e) => {
-        if (aboutPanel && !aboutPanel.classList.contains("translate-x-full")) {
-            const isAboutTrigger = (navAboutBtn && (navAboutBtn.contains(e.target) || e.target === navAboutBtn));
-            if (!aboutPanel.contains(e.target) && !isAboutTrigger) {
-                aboutPanel.classList.add("translate-x-full");
-            }
-        }
+    document.getElementById("contactUsBtn").addEventListener("click", () => {
+        navigator.clipboard.writeText("sarveshkyadav18@gmail.com")
+            .then(() => showToast("Email address copied"))
+            .catch(() => showToast("sarveshkyadav18@gmail.com"));
     });
 
-    // Random Quotes Ticker for Header
-    const quotes = [
-        "Music is the shorthand of emotion",
-        "Where words fail, music speaks",
-        "Music can heal what words cannot",
-        "One good thing about music, when it hits you, you feel no pain",
-        "Mental health is not a destination, but a process",
-        "Music has the ability to take people out of themselves",
-        "Music washes away from the soul the dust of everyday life",
-        "Music is the medicine of the mind",
-        "To heal is to touch with love that which we previously touched with fear",
-        "Beautiful music is the art of the prophets that can calm the agitations of the soul",
-        "Sound waves stimulate autonomic harmony",
-        "Acoustic frequency regulates stress hormones"
-    ];
+    const hour = new Date().getHours();
+    document.getElementById("greetPart").textContent =
+        hour < 5 ? "Still up" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 
-    const selected = [];
-    const pool = [...quotes];
-    for (let i = 0; i < 5; i++) {
-        if (pool.length === 0) break;
-        const idx = Math.floor(Math.random() * pool.length);
-        selected.push(pool.splice(idx, 1)[0]);
-    }
+    fitInput();
+    document.fonts?.ready.then(() => { fitInput(); placeMarks(); });
+});
 
-    const quoteString = selected.join("  //  ") + "  //  ";
-    const ticker = document.getElementById("headerQuotesTicker");
-    if (ticker) {
-        // Set double string for infinite seamless horizontal marquee
-        ticker.textContent = quoteString + quoteString;
-    }
 
-    // Clear Logs button click listener
-    const clearLogsBtn = document.getElementById("clearLogsBtn");
-    if (clearLogsBtn) {
-        clearLogsBtn.addEventListener("click", clearMoodLogs);
-    }
+/* =========================================================
+   SCENE: what is on screen, and what the light does behind it
+=========================================================*/
+
+const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)");
+let currentView = "chat";
+let ownMood = null; // the light their own words last asked for
+
+// data: a reply from the server, or just a score
+function feelFrom(data, x, y) {
+    const mood = moodFor(data.emotion, data.wellbeing_score, data.risk_level);
+    if (!mood) return;
+    ownMood = mood;
+    Light.feel(mood, x, y);
+}
+
+function setScene() {
+    const isOpen = id => !document.getElementById(id).classList.contains("hidden");
+    const away = isOpen("voiceModal") || isOpen("breathingOverlay");
+    document.body.classList.toggle("away", away);
+    if (!away) Light.orb(null);
+    // Dimmer and slower behind pages that are mostly for reading
+    Light.calm(!away && currentView !== "chat");
+}
+
+// Slide each line under its chosen word
+function placeMarks() {
+    document.querySelectorAll(".marked").forEach(group => {
+        const word = group.querySelector(".active"), mark = group.querySelector(".mark");
+        if (word && mark) mark.style.transform = `translateX(${word.offsetLeft}px) scaleX(${word.offsetWidth / 100})`;
+    });
+}
+window.addEventListener("resize", placeMarks);
+
+function showToast(message) {
+    const toast = document.createElement("div");
+    toast.className = "toast";
+    toast.textContent = message;
+    document.getElementById("toastContainer").appendChild(toast);
+    setTimeout(() => toast.classList.add("show"), 20);
+    setTimeout(() => {
+        toast.classList.remove("show");
+        setTimeout(() => toast.remove(), 400);
+    }, 3600);
+}
+
+// Sliders draw their filled part from --v
+function setFill(slider) {
+    slider.style.setProperty("--v", `${slider.value}%`);
+}
+
+document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (document.getElementById("emergencyPopup").style.display === "flex") closeEmergency();
+    else if (!breathingOverlay.classList.contains("hidden")) closeBreathingBtn.click();
+    else if (!voiceModal.classList.contains("hidden")) closeVoiceBtn.click();
+    else { openSheet(null); toggleMenu(false); }
 });
 
 
@@ -388,15 +313,10 @@ const volumeSlider = document.getElementById("volumeSlider")
 /* =========================================================
    SEND BUTTON
 =========================================================*/
-const sendBtn = document.getElementById("sendBtn");
-sendBtn.classList.add("sendPulse");
-setTimeout(()=>sendBtn.classList.remove("sendPulse"),300);
-
-if(sendBtn){
-
-    sendBtn.addEventListener("click", sendMessage);
-
-}
+document.getElementById("controls").addEventListener("submit", e => {
+    e.preventDefault()
+    sendMessage()
+})
 
 /* =========================================================
    MIC BUTTON
@@ -405,11 +325,13 @@ if(sendBtn){
 const voiceBtn = document.getElementById("voiceBtn");
 const voiceModal = document.getElementById("voiceModal");
 const startVoiceBtn = document.getElementById("startVoiceBtn");
-const stopVoiceBtn = document.getElementById("stopVoiceBtn"); // Hidden dummy for legacy compatibility
 const closeVoiceBtn = document.getElementById("closeVoiceBtn");
 const voiceStatus = document.getElementById("voiceStatus");
-const siriOrb = document.getElementById("siriOrb");
-const voiceVisualizer = document.getElementById("voiceVisualizer");
+
+function setVoiceStatus(text) {
+    voiceStatus.textContent = text;
+    voiceStatus.classList.toggle("long", text.length > 60);
+}
 
 let isVoiceActive = false;
 let isProcessingAudio = false;
@@ -425,10 +347,8 @@ let micStream = null;
 function resetVoiceUI() {
     isVoiceActive = false;
     isProcessingAudio = false;
-    voiceStatus.innerText = "Tap Start to activate microphone";
-    if (voiceVisualizer) voiceVisualizer.classList.add("hidden");
-    if (startVoiceBtn) startVoiceBtn.classList.remove("hidden");
-    if (siriOrb) siriOrb.classList.remove("listening");
+    setVoiceStatus("Ready when you are.");
+    startVoiceBtn.classList.remove("hidden");
 }
 
 async function stopVoiceSession() {
@@ -516,6 +436,10 @@ async function speakReply(text, url) {
     // They may have closed voice mode while the reply was on its way
     if (!voiceModal.classList.contains("hidden")) {
         duckSpotifyVolume();
+        // The light moves while it talks
+        const talking = setInterval(() => {
+            if (!voiceModal.classList.contains("hidden")) Light.orb(0.35 + Math.random() * 0.5);
+        }, 240);
         const played = url && await new Promise(resolve => {
             const audio = new Audio(url);
             // Nothing within 10 seconds: stop waiting and use the browser's voice
@@ -532,10 +456,11 @@ async function speakReply(text, url) {
                 window.speechSynthesis.speak(utterance);
             });
         }
+        clearInterval(talking);
         restoreSpotifyVolume();
     }
     isProcessingAudio = false;
-    voiceStatus.innerText = "Speak when ready...";
+    setVoiceStatus("I'm listening.");
 }
 
 async function processAudioRecording() {
@@ -553,6 +478,7 @@ async function processAudioRecording() {
         const data = await res.json();
 
         showWellbeing(data.wellbeing_score);
+        feelFrom(data, innerWidth / 2);
         if (data.risk_level === "HIGH") showEmergencyPopup();
 
         if (data.text) {
@@ -572,15 +498,15 @@ async function processAudioRecording() {
            }
            
            // Show captions of what the bot is about to say
-           voiceStatus.innerText = data.reply;
+           setVoiceStatus(data.reply);
            await speakReply(data.reply, data.speech_url);
         } else {
             isProcessingAudio = false;
-            voiceStatus.innerText = "Speak when ready...";
+            setVoiceStatus("I'm listening.");
         }
     } catch(e) {
         console.error("Audio post failed", e);
-        voiceStatus.innerText = "That didn't reach me. Please say it again. If it's urgent, call 14416 (Tele-MANAS, India) or your local emergency number.";
+        setVoiceStatus("That didn't reach me. Please say it again. If it's urgent, call 14416 (Tele-MANAS, India) or your local emergency number.");
         isProcessingAudio = false;
     }
 }
@@ -588,6 +514,9 @@ async function processAudioRecording() {
 if(voiceBtn){
     voiceBtn.addEventListener("click", () => {
         voiceModal.classList.remove("hidden");
+        setScene();
+        Light.orb(0.3);
+        setTimeout(() => startVoiceBtn.focus(), 60);
     });
 }
 
@@ -595,12 +524,14 @@ if(closeVoiceBtn){
     closeVoiceBtn.addEventListener("click", async () => {
         await stopVoiceSession();
         voiceModal.classList.add("hidden");
+        setScene();
+        voiceBtn.focus();
     });
 }
 
 if(startVoiceBtn){
     startVoiceBtn.addEventListener("click", async () => {
-        voiceStatus.innerText = "Initializing AI Voice...";
+        setVoiceStatus("Asking for your microphone.");
         startVoiceBtn.disabled = true;
 
         try {
@@ -627,12 +558,12 @@ if(startVoiceBtn){
                 let sum = 0;
                 for(let i=0; i<bufferLength; i++) sum += dataArray[i];
                 let average = sum / bufferLength;
+                Light.orb(0.22 + Math.min(1, average / 55) * 0.78);
                 
                 if (average > 15) {
                     if (!isUserSpeaking) {
                         isUserSpeaking = true;
-                        siriOrb.classList.add("listening");
-                        voiceStatus.innerText = "Listening...";
+                        setVoiceStatus("Go on.");
                         
                         if(!isVoiceActive || (mediaRecorder && mediaRecorder.state === "inactive")) {
                             audioChunks = [];
@@ -652,8 +583,8 @@ if(startVoiceBtn){
                         if(!vadSilenceTimer) {
                             vadSilenceTimer = setTimeout(() => {
                                 isUserSpeaking = false;
-                                siriOrb.classList.remove("listening");
-                                voiceStatus.innerText = "Processing...";
+                                setVoiceStatus("Let me think.");
+                                Light.orb(0.12);
                                 
                                 if(isVoiceActive && mediaRecorder && mediaRecorder.state !== "inactive") {
                                     mediaRecorder.stop();
@@ -665,13 +596,12 @@ if(startVoiceBtn){
             }
             
             startVoiceBtn.classList.add("hidden");
-            if (voiceVisualizer) voiceVisualizer.classList.remove("hidden");
-            voiceStatus.innerText = "Speak when ready...";
+            setVoiceStatus("I'm listening.");
             detectSilence();
             
         } catch(err) {
             console.error("Mic denied", err);
-            voiceStatus.innerText = "Microphone access denied.";
+            setVoiceStatus("The microphone is blocked. Allow it in your browser's site settings, then try again.");
             startVoiceBtn.classList.remove("hidden");
         } finally {
             startVoiceBtn.disabled = false;
@@ -708,7 +638,8 @@ function fetchSpotifyToken() {
 
             spotifyToken = data.token;
 
-            if (!spotifyPlayer) {
+            // Spotify's own script may still be loading; it calls back when it is ready
+            if (!spotifyPlayer && window.Spotify) {
                 spotifyPlayer = new Spotify.Player({
                     name: "MOODIFY Player",
                     getOAuthToken: cb => refreshSpotifyToken()
@@ -722,17 +653,9 @@ function fetchSpotifyToken() {
 
                     const fallback = document.getElementById("spotifyFallback");
                     const connectedBadge = document.getElementById("spotifyConnectedBadge");
-                    const sidebarSpotifyLink = document.getElementById("sidebarSpotifyLink");
-                    const sidebarSpotifyText = document.getElementById("sidebarSpotifyText");
 
                     if (fallback) fallback.classList.add("hidden");
                     if (connectedBadge) connectedBadge.classList.remove("hidden");
-                    if (sidebarSpotifyLink) {
-                        sidebarSpotifyLink.removeAttribute("href");
-                        sidebarSpotifyLink.classList.add("text-white");
-                        sidebarSpotifyLink.classList.remove("text-on-surface-variant");
-                    }
-                    if (sidebarSpotifyText) sidebarSpotifyText.textContent = "Spotify Connected";
 
                     fetch("https://api.spotify.com/v1/me/player", {
                         method: "PUT",
@@ -776,10 +699,7 @@ function handlePlayerState(state){
 
     if(!state) return
 
-    const playBtn = document.getElementById("playPauseBtn")
-    const playIcon = document.getElementById("playPauseIcon")
     const album = document.getElementById("trackImage")
-    const wrapper = document.querySelector(".spotify-wrapper")
 
     // ── Extract track info from SDK state ──
     const currentTrack = state.track_window && state.track_window.current_track
@@ -788,12 +708,10 @@ function handlePlayerState(state){
         const artist = document.getElementById("trackArtist")
 
         if (album && currentTrack.album && currentTrack.album.images && currentTrack.album.images.length > 0) {
-            const url = currentTrack.album.images[0].url;
-            album.src = url;
-            extractAlbumColor(url);
+            album.src = currentTrack.album.images[0].url
         }
-        if (title) title.innerText = currentTrack.name || "No song playing"
-        if (artist) artist.innerText = (currentTrack.artists && currentTrack.artists[0]) ? currentTrack.artists[0].name : "Moodify Player"
+        if (title) title.innerText = currentTrack.name || "Nothing playing"
+        if (artist) artist.innerText = (currentTrack.artists && currentTrack.artists[0]) ? currentTrack.artists[0].name : ""
     }
 
     currentPosition = state.position
@@ -826,23 +744,8 @@ function handlePlayerState(state){
 
     isPlaying = !state.paused
 
-    if(playIcon){
-        playIcon.textContent = isPlaying ? "pause" : "play_arrow"
-    }
-
-    if(album && wrapper){
-
-        if(isPlaying){
-            album.classList.add("rotating")
-            wrapper.classList.add("spotify-active")
-            document.body.classList.add("spotify-playing")
-        }else{
-            album.classList.remove("rotating")
-            wrapper.classList.remove("spotify-active")
-            document.body.classList.remove("spotify-playing")
-        }
-
-    }
+    document.body.classList.toggle("playing", isPlaying)
+    document.getElementById("musicLabel").textContent = isPlaying && currentTrack ? currentTrack.name : "Music"
 
     /* AUTO NEXT */
 
@@ -885,13 +788,7 @@ function updateProgressBar(){
 
     songSlider.value = progress
 
-    songSlider.style.background = `linear-gradient(
-        to right,
-        #ffb488 0%,
-        #ffb488 ${progress}%,
-        rgba(255,240,230,0.14) ${progress}%,
-        rgba(255,240,230,0.14) 100%
-    )`
+    setFill(songSlider)
 
     if(currentTime) currentTime.innerText = formatTime(currentPosition)
     if(totalTime) totalTime.innerText = formatTime(currentDuration)
@@ -950,15 +847,14 @@ async function searchAndPlay(){
 
     if(!spotifyToken) {
         showSpotifyFallback();
-        const miniPlayer = document.getElementById("miniPlayer");
-        if(miniPlayer) miniPlayer.classList.add("active");
+        openSheet(miniPlayer);
         return;
     }
 
     const query = searchInput.value.trim()
 
     if(!query){
-        addMessage("🎧 What would you like to listen to?", "bot")
+        showToast("Type a song or an artist first")
         return
     }
 
@@ -1047,67 +943,11 @@ function playTrack(track){
 
     if(album){
         album.src = track.image || "/static/album-default.svg";
-        if (track.image) {
-            extractAlbumColor(track.image);
-        } else {
-            window.currentMistColor = null;
-        }
     }
 
     if(title) title.innerText = track.name
     if(artist) artist.innerText = track.artist
 
-}
-
-/* =========================================================
-   ALBUM COLOR EXTRACTION — DISABLED
-   Removed to preserve monochromatic obsidian-white theme.
-   Player panel uses pure glass-panel styling from CSS.
-=========================================================*/
-
-function updateMiniPlayerColor(imageUrl){
-    // Clear any stale inline background from previous sessions
-    const mp = document.getElementById("miniPlayer")
-    if(mp) mp.style.background = ""
-}
-
-function extractAlbumColor(imageUrl) {
-    if (!imageUrl) return;
-
-    // Fallback to white if it's a default static image
-    if (imageUrl.includes("music.png") || imageUrl.includes("logo.png")) {
-        window.currentMistColor = null;
-        return;
-    }
-
-    const img = new Image();
-    img.crossOrigin = "Anonymous";
-    img.onload = function() {
-        const canvas = document.createElement("canvas");
-        canvas.width = 1;
-        canvas.height = 1;
-        const ctx = canvas.getContext("2d");
-        if (ctx) {
-            ctx.drawImage(img, 0, 0, 1, 1);
-            try {
-                const imgData = ctx.getImageData(0, 0, 1, 1).data;
-                window.currentMistColor = {
-                    r: imgData[0],
-                    g: imgData[1],
-                    b: imgData[2]
-                };
-            } catch (e) {
-                console.warn("Could not extract image data:", e);
-            }
-        }
-    };
-    img.onerror = function() {
-        console.warn("Failed to load image for color extraction:", img.src);
-    };
-    
-    // Append a unique cache-buster string to bypass browser cache non-CORS headers
-    const separator = imageUrl.indexOf('?') >= 0 ? '&' : '?';
-    img.src = imageUrl + separator + "cachebust=" + Math.random().toString(36).substr(2, 5);
 }
 
 /* =========================================================
@@ -1119,9 +959,8 @@ function checkAndAutoPlay() {
     if (!isAuthenticated) return;
     if (!deviceId || !spotifyToken) return;
 
-    // Check if landing page has been exited (companion started)
-    const landing = document.getElementById("landingPage");
-    if (landing && landing.classList.contains("slide-up-exit")) {
+    // Only once they are inside the app
+    if (document.body.classList.contains("in")) {
         hasAutoPlayedInitial = true;
         playInitialAutoSong();
     }
@@ -1142,7 +981,7 @@ async function playInitialAutoSong() {
             currentTrackIndex = 0;
             
             playTrack(randomTrack);
-            showToast("Playing calm acoustic music...");
+            showToast("Playing something calm");
         } else {
             console.warn("No calm acoustic tracks found on search.");
         }
@@ -1290,65 +1129,36 @@ if(prevBtn){
 
 }
 
-const spotifyIcon=document.getElementById("spotifyIcon")
-const miniPlayer=document.getElementById("miniPlayer")
-const navPlayerToggle=document.getElementById("navPlayerToggle")
+/* =========================================================
+   MUSIC AND ABOUT SHEETS, PHONE MENU
+=========================================================*/
 
-function closeMiniPlayer() {
-    if (miniPlayer) miniPlayer.classList.remove("active")
+const miniPlayer = document.getElementById("miniPlayer")
+const aboutPanel = document.getElementById("aboutPanel")
+const spotifyIcon = document.getElementById("spotifyIcon")
+const navAboutBtn = document.getElementById("navAboutBtn")
+const menuToggleBtn = document.getElementById("menuToggleBtn")
+
+// Show one sheet, or none
+function openSheet(sheet) {
+    for (const s of [miniPlayer, aboutPanel]) s.classList.toggle("active", s === sheet)
 }
 
-if(miniPlayer) {
-    if(spotifyIcon) {
-        spotifyIcon.addEventListener("click",(e)=>{
-            e.preventDefault()
-            e.stopPropagation()
-            miniPlayer.classList.toggle("active")
-        })
-    }
-    if(navPlayerToggle) {
-        navPlayerToggle.addEventListener("click",(e)=>{
-            e.preventDefault()
-            e.stopPropagation()
-            miniPlayer.classList.toggle("active")
-        })
-    }
+function toggleMenu(open) {
+    document.body.classList.toggle("menu", open)
+    menuToggleBtn.setAttribute("aria-expanded", open)
 }
 
-// ── Click OUTSIDE closes the mini player ──
-document.addEventListener("click",(e)=>{
-    if(!miniPlayer) return
-    if(!miniPlayer.classList.contains("active")) return
+spotifyIcon.addEventListener("click", () => openSheet(miniPlayer.classList.contains("active") ? null : miniPlayer))
+navAboutBtn.addEventListener("click", () => openSheet(aboutPanel))
+document.getElementById("closePlayerBtn").addEventListener("click", () => openSheet(null))
+document.getElementById("closeAboutBtn").addEventListener("click", () => openSheet(null))
+menuToggleBtn.addEventListener("click", () => toggleMenu(!document.body.classList.contains("menu")))
 
-    const clickedInside = miniPlayer.contains(e.target) || 
-                          (spotifyIcon && spotifyIcon.contains(e.target)) ||
-                          (navPlayerToggle && navPlayerToggle.contains(e.target))
-    if(!clickedInside){
-        closeMiniPlayer()
-    }
+// A click anywhere else puts the sheet away
+document.addEventListener("click", (e) => {
+    if (!e.target.closest(".sheet, #spotifyIcon, #navAboutBtn")) openSheet(null)
 })
-
-// ── Mobile Menu Toggle Logic ──
-const menuToggleBtn = document.getElementById("menuToggleBtn");
-const sidebarNav = document.getElementById("sidebarNav");
-
-if (menuToggleBtn && sidebarNav) {
-    menuToggleBtn.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        sidebarNav.classList.toggle("active");
-    });
-
-    document.addEventListener("click", (e) => {
-        if (!sidebarNav.classList.contains("active")) return;
-        const clickedInside = sidebarNav.contains(e.target) || menuToggleBtn.contains(e.target);
-        if (!clickedInside) {
-            sidebarNav.classList.remove("active");
-        }
-    });
-}
-
-
 
 /* =========================================================
    VOLUME
@@ -1364,15 +1174,7 @@ if(volumeSlider){
             spotifyPlayer.setVolume(volume)
         }
 
-        const progress=volumeSlider.value
-
-        volumeSlider.style.background=`linear-gradient(
-            to right,
-            #ffb488 0%,
-            #ffb488 ${progress}%,
-            rgba(255,240,230,0.14) ${progress}%,
-            rgba(255,240,230,0.14) 100%
-        )`
+        setFill(volumeSlider)
 
     })
 
@@ -1382,27 +1184,120 @@ if(volumeSlider){
    CHAT
 =========================================================*/
 
-function addMessage(text,cls){
+const chatView = document.getElementById("chatView")
+const field = document.querySelector(".field")
+const mirror = document.querySelector(".mirror")
 
-    if(!chat || !text) return
+// The mirror holds the same words as the box and gives it its size
+function fitInput() {
+    const ink = document.createElement("span")
+    ink.textContent = input.value || input.placeholder
+    mirror.replaceChildren(ink, "\u200b")
+    field.classList.toggle("long", input.value.length > 46)
+    field.classList.toggle("longer", input.value.length > 200)
+    chatView.classList.toggle("typed", Boolean(input.value.trim()))
+}
 
-    const emptyState = document.getElementById("emptyState");
-    if(emptyState) emptyState.remove();
+// Before the first message, the question fills the screen
+function setFresh(fresh) {
+    chatView.classList.toggle("fresh", fresh)
+    input.placeholder = fresh ? "How are you feeling?" : "Say more"
+    fitInput()
+}
 
-    const div=document.createElement("div")
-    div.className=cls
-    div.innerText=text
+function caretPoint() {
+    const text = mirror.firstChild.firstChild
+    const range = document.createRange()
+    range.setStart(text, Math.max(0, text.length - 1))
+    range.setEnd(text, text.length)
+    const box = range.getBoundingClientRect()
+    return [box.right, box.top + box.height / 2]
+}
 
+// Words come into focus one after another, and each one stirs the light a little.
+// In a reply with helplines, the numbers can be tapped and nothing is delayed.
+function writeReply(div, text, instant) {
+    const help = text.includes("14416")
+    const words = []
+    text.split(/(\s+)/).forEach(part => {
+        if (!part.trim()) return div.append(part)
+        const word = document.createElement("span")
+        const line = help && part.match(/^(\W*)(14416|112|(?:https?:\/\/)?findahelpline\.com)(\W*)$/)
+        if (line) {
+            const link = document.createElement("a")
+            link.textContent = line[2]
+            if (/^\d/.test(line[2])) link.href = `tel:${line[2]}`
+            else Object.assign(link, { href: "https://findahelpline.com", target: "_blank", rel: "noopener" })
+            word.append(line[1], link, line[3])
+        } else word.textContent = part
+        div.append(word)
+        words.push(word)
+    })
+    if (instant || help) return
+    const still = REDUCED_MOTION.matches
+    const gap = still ? 0 : Math.min(62, 2400 / words.length)
+    words.forEach((word, i) => {
+        word.animate(
+            [{ opacity: 0, filter: "blur(9px)", transform: still ? "none" : "translateY(.22em)" }, { opacity: 1, filter: "blur(0)", transform: "none" }],
+            { duration: still ? 250 : 620, delay: i * gap, easing: "cubic-bezier(.23,1,.32,1)", fill: "backwards" })
+        if (still || i % 2) return
+        setTimeout(() => {
+            const box = word.getBoundingClientRect()
+            if (box.top > 0 && box.bottom < innerHeight) Light.push(box.left + box.width / 2, box.top + box.height / 2, 0.05, 0.1, 0.2, 0.16)
+        }, i * gap)
+    })
+}
+
+function addMessage(text, cls, instant = false) {
+    if (!chat || !text) return
+    if (chatView.classList.contains("fresh")) setFresh(false)
+
+    const div = document.createElement("div")
+    div.className = cls
+    if (cls === "bot") {
+        div.classList.toggle("long", text.length > 150)
+        writeReply(div, text, instant)
+    } else div.textContent = text
     chat.appendChild(div)
 
-    chat.scrollTo({
-        top:chat.scrollHeight,
-        behavior:"smooth"
-    })
-
+    const glide = cls === "bot" && !instant && !REDUCED_MOTION.matches
+    chat.scrollTo({ top: chat.scrollHeight, behavior: glide ? "smooth" : "instant" })
     return div
-
 }
+
+// What the words suggest while they are still being typed. The reply then decides.
+const FEELING_WORDS = {
+    heavy: /\b(sad|low|heavy|tired|exhaust\w*|alone|lonely|cry\w*|empty|numb|down|hurt\w*|miss|udaas|akela|dukhi|thak\w*)\b|उदास|अकेला|दुखी|थक/gi,
+    anxious: /\b(anxious|anxiety|worr\w*|nervous|panic\w*|scared|afraid|stress\w*|overthink\w*|tension|dar|ghabra\w*|pareshan)\b|डर|चिंता|घबरा|परेशान/gi,
+    restless: /\b(restless|angry|anger|annoy\w*|bored|stuck|frustrat\w*|irritat\w*|furious|hate|gussa|bore)\b|गुस्सा|बोर/gi,
+    steady: /\b(okay|ok|fine|calm|steady|alright|normal|peace\w*|relaxed|theek|thik|shaant)\b|ठीक|शांत/gi,
+    hopeful: /\b(happy|hope\w*|excited|proud|great|good|better|love\w*|grateful|khush|accha|acha|mast)\b|खुश|अच्छा/gi,
+}
+
+let feelTimer = null
+input.addEventListener("input", () => {
+    fitInput()
+    const [x, y] = caretPoint()
+    Light.push(x, y, 0.1, (Math.random() - 0.5) * 0.24, 0.13, 0.1)
+    clearTimeout(feelTimer)
+    feelTimer = setTimeout(() => {
+        let latest = -1, mood = null
+        for (const [name, words] of Object.entries(FEELING_WORDS)) {
+            const found = [...input.value.matchAll(words)].pop()
+            if (found && found.index > latest) { latest = found.index; mood = name }
+        }
+        if (mood) Light.feel(mood, ...caretPoint())
+    }, 260)
+})
+
+document.querySelectorAll(".moods button").forEach(button => {
+    button.addEventListener("click", e => {
+        Light.feel(button.dataset.mood, e.clientX || undefined, e.clientY ? e.clientY - innerHeight * 0.12 : undefined)
+        input.value = button.dataset.say
+        fitInput()
+        sendMessage()
+    })
+})
 
 /* =========================================================
    SEND MESSAGE
@@ -1416,15 +1311,32 @@ async function sendMessage(){
 
     if(!text) return
 
+    clearTimeout(feelTimer)
+    const from = mirror.firstChild.getBoundingClientRect()
+    const fromSize = parseFloat(getComputedStyle(field).fontSize)
+    Light.push(...caretPoint(), 0, 0, 0.5, 1)
+
     const bubble=addMessage(text,"user")
-
     input.value=""
+    fitInput()
 
+    // While it thinks, the light stirs where the reply will be
     const typing=document.createElement("div")
     typing.className="bot-typing"
-    typing.innerHTML=`<div class="thinking-dot"></div>`
-
+    typing.innerHTML=`<span class="sr">MOODIFY is thinking</span>`
     chat.appendChild(typing)
+    chat.scrollTop = chat.scrollHeight
+    const thinking = setInterval(() => {
+        const box = typing.getBoundingClientRect()
+        if (box.height) Light.push(box.left + 40 + Math.random() * 260, box.top + box.height / 2, 0.12, (Math.random() - 0.5) * 0.3, 0.14, 0.2)
+    }, 320)
+
+    // Their words travel from the box to their place in the conversation
+    if (!REDUCED_MOTION.matches) {
+        const to = bubble.getBoundingClientRect(), k = fromSize / parseFloat(getComputedStyle(bubble).fontSize)
+        bubble.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${k})` }, { transform: "none" }],
+            { duration: 620, easing: "cubic-bezier(.65,0,.2,1)" })
+    }
 
     try{
 
@@ -1439,6 +1351,7 @@ async function sendMessage(){
         const data=await res.json()
 
         typing.remove()
+        feelFrom(data)
 
         if(data.support_message){
             addMessage(data.support_message,"bot")
@@ -1453,7 +1366,7 @@ async function sendMessage(){
             }
             searchAndPlay()
             if(!data.support_message){
-                addMessage("🎧 Playing music for you...","bot")
+                addMessage("Playing music for you.","bot")
             }
         }
 
@@ -1472,6 +1385,7 @@ async function sendMessage(){
         if(!input.value){
             input.value=text
             if(bubble) bubble.remove()
+            fitInput()
         }
 
         // We could not read the message, so we cannot know how urgent it was
@@ -1482,6 +1396,8 @@ async function sendMessage(){
             + " If this is urgent, call 14416 (Tele-MANAS, India, free, 24 hours) or your local emergency number.",
             "bot")
 
+    }finally{
+        clearInterval(thinking)
     }
 
 }
@@ -1548,6 +1464,7 @@ function handleMusicCommand(command){
             if(volumeSlider && spotifyPlayer){
 
                 volumeSlider.value=Math.min(100,Number(volumeSlider.value)+10)
+                setFill(volumeSlider)
                 spotifyPlayer.setVolume(volumeSlider.value/100)
 
             }
@@ -1559,6 +1476,7 @@ function handleMusicCommand(command){
             if(volumeSlider && spotifyPlayer){
 
                 volumeSlider.value=Math.max(0,Number(volumeSlider.value)-10)
+                setFill(volumeSlider)
                 spotifyPlayer.setVolume(volumeSlider.value/100)
 
             }
@@ -1598,9 +1516,11 @@ function playMoodMusic(mood){
 
 if(input){
 
-    input.addEventListener("keypress",e=>{
+    // Enter sends; Shift+Enter starts a new line
+    input.addEventListener("keydown",e=>{
 
-        if(e.key==="Enter"){
+        if(e.key==="Enter" && !e.shiftKey && !e.isComposing){
+            e.preventDefault()
             sendMessage()
         }
 
@@ -1615,7 +1535,8 @@ if(input){
 function showEmergencyPopup(){
 
     const popup=document.getElementById("emergencyPopup")
-    if(popup) popup.style.display="flex"
+    popup.style.display="flex"
+    popup.querySelector("a").focus()
 
 }
 
@@ -1625,228 +1546,6 @@ function closeEmergency(){
     if(popup) popup.style.display="none"
 
 }
-
-/* =========================================================
-   WHITE ASH / MIST CURSOR PARTICLES
-   Subtle ambient mist following the cursor.
-   Respects prefers-reduced-motion per impeccable guidelines.
-=========================================================*/
-
-(function initAshParticles() {
-
-    // Respect reduced-motion preference
-    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
-    if (motionQuery.matches) return
-
-    const canvas = document.getElementById("ashCanvas")
-    if (!canvas) return
-
-    const ctx = canvas.getContext("2d")
-    if (!ctx) return
-
-    let mouseX = -100
-    let mouseY = -100
-    let particles = []
-    const MAX_PARTICLES = 400
-
-    function resize() {
-        canvas.width = window.innerWidth
-        canvas.height = window.innerHeight
-    }
-
-    window.addEventListener("resize", resize)
-    resize()
-
-    // Pre-populate particles to have mist immediately on load
-    for (let i = 0; i < MAX_PARTICLES * 0.6; i++) {
-        const size = 4 + Math.random() * 8
-        const life = 350 + Math.random() * 250
-        const progress = Math.random()
-        const vx = (Math.random() - 0.5) * 0.4
-        const vy = -0.5 - Math.random() * 0.8
-        particles.push({
-            x: Math.random() * canvas.width,
-            y: Math.random() * canvas.height,
-            vx: vx,
-            vy: vy,
-            speed: Math.hypot(vx, vy),
-            size: size,
-            maxLife: life,
-            life: life * progress,
-            opacity: 0.04 + Math.random() * 0.06,
-            hit: false
-        })
-    }
-
-    const cursorDot = document.getElementById("customCursorDot")
-
-    document.addEventListener("mousemove", e => {
-        mouseX = e.clientX
-        mouseY = e.clientY
-        if (cursorDot) {
-            cursorDot.style.left = e.clientX + "px"
-            cursorDot.style.top = e.clientY + "px"
-            cursorDot.style.display = "block"
-        }
-    })
-
-    // Hover scaling for clickable elements
-    document.addEventListener("mouseover", (e) => {
-        const target = e.target;
-        if (!target) return;
-        
-        const isClickable = target.closest("button, a, input[type='submit'], input[type='button'], [role='button'], .cursor-pointer, #spotifyIcon, #avatarLogoutBtn, .iconBtn") || 
-                            (window.getComputedStyle(target).cursor === "pointer");
-        
-        if (isClickable && cursorDot) {
-            cursorDot.classList.add("cursor-hover");
-        }
-    });
-
-    document.addEventListener("mouseout", (e) => {
-        const related = e.relatedTarget;
-        if (cursorDot) {
-            const isRelatedClickable = related && (
-                related.closest("button, a, input[type='submit'], input[type='button'], [role='button'], .cursor-pointer, #spotifyIcon, #avatarLogoutBtn, .iconBtn") ||
-                (window.getComputedStyle(related).cursor === "pointer")
-            );
-            if (!isRelatedClickable) {
-                cursorDot.classList.remove("cursor-hover");
-            }
-        }
-    });
-
-    // Hide particles when cursor leaves window
-    document.addEventListener("mouseleave", () => {
-        mouseX = -100
-        mouseY = -100
-        if (cursorDot) {
-            cursorDot.style.display = "none"
-            cursorDot.classList.remove("cursor-hover");
-        }
-    })
-
-    function spawnParticle() {
-        if (particles.length >= MAX_PARTICLES) return
-
-        const size = 4 + Math.random() * 8
-        const life = 350 + Math.random() * 250
-        const vx = (Math.random() - 0.5) * 0.4
-        const vy = -0.5 - Math.random() * 0.8
-
-        particles.push({
-            x: Math.random() * canvas.width,
-            y: canvas.height + size + 10,
-            vx: vx,
-            vy: vy,
-            speed: Math.hypot(vx, vy),
-            size: size,
-            maxLife: life,
-            life: life,
-            opacity: 0.04 + Math.random() * 0.06,
-            hit: false
-        })
-    }
-
-    function render() {
-        ctx.clearRect(0, 0, canvas.width, canvas.height)
-
-        // Spawn multiple mist particles per frame to achieve high density
-        for (let s = 0; s < 3; s++) {
-            spawnParticle()
-        }
-
-        for (let i = particles.length - 1; i >= 0; i--) {
-            const p = particles[i]
-
-            // Cursor obstacle repulsion physics
-            if (mouseX >= 0 && mouseY >= 0) {
-                const dx = p.x - mouseX
-                const dy = p.y - mouseY
-                const dist = Math.hypot(dx, dy)
-                const repelRadius = 110
-
-                if (dist < repelRadius) {
-                    p.hit = true // Mark particle as having interacted with the obstacle
-
-                    const force = (repelRadius - dist) / repelRadius
-                    const ux = dist > 0 ? dx / dist : (Math.random() > 0.5 ? 1 : -1)
-
-                    // Push particle sideways away from cursor (without vertical speed changes to preserve constant rise speed)
-                    p.vx += ux * force * 0.65
-
-                    // Prevent overlap with cursor core horizontally
-                    const coreRadius = 24
-                    if (dist < coreRadius) {
-                        const pushDist = coreRadius - dist
-                        p.x += ux * pushDist
-                    }
-                }
-            }
-
-            // Post-hit horizontal stabilization
-            if (p.hit) {
-                p.vx *= 0.95 // Keep it rising vertically after the deflection
-            }
-
-            // Friction on horizontal velocity only (do not damp vertical speed to 0 so they rise continuously)
-            p.vx *= 0.985
-
-            // Calculate vy based on vx and p.speed to maintain constant overall speed
-            if (p.speed) {
-                const maxVx = p.speed * 0.95
-                if (p.vx > maxVx) p.vx = maxVx
-                if (p.vx < -maxVx) p.vx = -maxVx
-                p.vy = -Math.sqrt(p.speed * p.speed - p.vx * p.vx)
-            }
-
-            p.x += p.vx
-            p.y += p.vy
-
-            p.life--
-
-            if (p.life <= 0 || p.y < -p.size) {
-                particles.splice(i, 1)
-                continue
-            }
-
-            // Sine wave ease-in-out transparency
-            const progress = p.life / p.maxLife
-            const alpha = p.opacity * Math.sin(progress * Math.PI)
-
-            const color = window.currentMistColor || { r: 255, g: 206, b: 178 };
-            ctx.beginPath()
-            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2)
-            ctx.fillStyle = `rgba(${color.r}, ${color.g}, ${color.b}, ${alpha})`
-            ctx.fill()
-        }
-
-        // ── Custom white ball cursor glow ──
-        if (mouseX >= 0 && mouseY >= 0) {
-            const glow = ctx.createRadialGradient(mouseX, mouseY, 0, mouseX, mouseY, 12)
-            glow.addColorStop(0, "rgba(255, 190, 150, 0.2)")
-            glow.addColorStop(1, "rgba(255, 190, 150, 0)")
-            ctx.beginPath()
-            ctx.arc(mouseX, mouseY, 12, 0, Math.PI * 2)
-            ctx.fillStyle = glow
-            ctx.fill()
-        }
-
-        requestAnimationFrame(render)
-    }
-
-    render()
-
-    // Respond to motion preference changes at runtime
-    motionQuery.addEventListener("change", (e) => {
-        if (e.matches) {
-            particles = []
-            ctx.clearRect(0, 0, canvas.width, canvas.height)
-        }
-    })
-
-})()
-
 
 /* =========================================================
    WELCOME
@@ -1880,32 +1579,24 @@ document.querySelectorAll(".nav-tab").forEach(tab => {
         const targetView = tab.dataset.tab;
         if (!targetView) return;
 
-        // Update active nav state
         document.querySelectorAll(".nav-tab").forEach(t => {
-            t.classList.remove("active", "bg-primary/10", "text-primary", "font-semibold");
-            t.classList.add("text-on-surface-variant", "font-medium");
+            t.classList.toggle("active", t === tab);
+            t.toggleAttribute("aria-current", t === tab);
         });
-        tab.classList.add("active", "bg-primary/10", "text-primary", "font-semibold");
-        tab.classList.remove("text-on-surface-variant", "font-medium");
-
-        // Show/hide view panels
         document.querySelectorAll(".view-panel").forEach(panel => {
-            panel.classList.add("hidden");
+            panel.classList.toggle("hidden", panel.dataset.view !== targetView);
         });
-        const activePanel = document.querySelector(`[data-view="${targetView}"]`);
-        if (activePanel) {
-            activePanel.classList.remove("hidden");
-        }
-
-        // Close mobile sidebar after switching
-        const sidebar = document.getElementById("sidebarNav");
-        if (sidebar && window.innerWidth < 768) {
-            sidebar.classList.add("-translate-x-full");
-        }
+        currentView = targetView;
+        toggleMenu(false);
+        placeMarks();
+        setScene();
+        if (ownMood) Light.feel(ownMood);
+        const box = tab.getBoundingClientRect();
+        Light.push(box.left + box.width / 2, box.bottom + 60, 0, -0.3, 0.34, 0.5);
 
         // Load data for the active view
         if (targetView === "logs") loadMoodLogs();
-        if (targetView === "analytics") loadAnalytics();
+        if (targetView === "analytics") loadAnalytics(Number(document.querySelector(".analytics-range-btn.active").dataset.days));
         if (targetView === "library") renderLibrary();
         if (targetView === "community") loadCommunityPosts();
     });
@@ -1926,37 +1617,24 @@ async function loadMoodLogs() {
         const logs = data.logs || [];
 
         if (logs.length === 0) {
-            container.innerHTML = `
-                <div class="text-center py-16 text-on-surface-variant/60">
-                    <span class="material-symbols-outlined text-[48px] mb-3 block opacity-30">sentiment_neutral</span>
-                    <p class="text-sm">Start chatting to build your mood history.</p>
-                </div>`;
+            container.innerHTML = `<p class="empty">Start talking to build your mood history.</p>`;
             return;
         }
 
-        let html = `<div class="mood-log-header"><span>Date</span><span>Message</span><span>Score</span><span>Emotion</span></div>`;
-        html += `<div class="flex flex-col gap-2">`;
-
-        logs.forEach(log => {
-            const date = log.timestamp ? new Date(log.timestamp + "Z").toLocaleDateString("en-IN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "--";
+        const html = logs.map(log => {
+            const date = log.timestamp ? new Date(log.timestamp + "Z").toLocaleDateString("en-IN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
             const score = log.wellbeing_score;
-            const scoreClass = score == null ? "" : score < 45 ? "low" : score > 75 ? "high" : "mid";
-            const scoreDisplay = score != null ? `<span class="score-badge ${scoreClass}">${score}</span>` : `<span class="text-on-surface-variant/40">--</span>`;
-            const emotion = log.detected_emotion || "--";
-            const text = (log.text || "").length > 80 ? log.text.substring(0, 80) + "…" : (log.text || "--");
-
-            html += `<div class="mood-log-row">
-                <span class="text-on-surface-variant/70">${date}</span>
-                <span class="text-on-surface/90 truncate">${escapeHtml(text)}</span>
-                ${scoreDisplay}
-                <span class="text-on-surface-variant/80 capitalize">${escapeHtml(emotion)}</span>
+            const text = log.text || "";
+            return `<div class="mood-log-row" style="--v:${Number(score) || 0}%">
+                <b>${score == null ? "–" : Number(score)}</b>
+                <p>${escapeHtml(text.length > 140 ? text.substring(0, 140) + "…" : text)}</p>
+                <small>${escapeHtml([log.detected_emotion, date].filter(Boolean).join(", "))}</small>
             </div>`;
-        });
-
-        html += `</div>`;
+        }).join("");
         container.innerHTML = html;
     } catch (e) {
         console.error("Failed to load mood logs:", e);
+        container.innerHTML = `<p class="empty">Your mood log didn't load. Please try again.</p>`;
     }
 }
 
@@ -1971,20 +1649,21 @@ async function clearMoodLogs() {
         });
         const data = await res.json();
         if (data.status === "success") {
-            showToast("Mood logs and chat history cleared.");
+            showToast("Mood log and chats cleared");
             
             // Clear chat display list in UI if present
-            if (chat) chat.replaceChildren();
+            chat.replaceChildren();
+            setFresh(true);
             showWellbeing(null);
             
             // Reload logs view to show empty state
             loadMoodLogs();
         } else {
-            showToast("Failed to clear logs.");
+            showToast("That didn't work. Nothing was cleared.");
         }
     } catch (e) {
         console.error("Failed to clear logs:", e);
-        showToast("Error clearing logs.");
+        showToast("That didn't work. Please try again.");
     }
 }
 
@@ -2021,11 +1700,8 @@ async function loadAnalytics(days = 30) {
 
             if (scores.length >= 2) {
                 const diff = scores[scores.length - 1] - scores[0];
-                if (trendEl) {
-                    trendEl.textContent = (diff >= 0 ? "↑" : "↓") + Math.abs(Math.round(diff));
-                    trendEl.className = `text-xl font-bold ${diff >= 0 ? "text-green-400" : "text-red-400"}`;
-                }
-            }
+                if (trendEl) trendEl.textContent = (diff > 0 ? "+" : diff < 0 ? "−" : "") + Math.abs(Math.round(diff));
+            } else if (trendEl) trendEl.textContent = "—";
         } else {
             if (avgEl) avgEl.textContent = "—";
             if (msgsEl) msgsEl.textContent = "—";
@@ -2048,9 +1724,8 @@ async function loadAnalytics(days = 30) {
             wellbeingChart.destroy();
         }
 
-        // Warm Dusk theme: chart text uses the app font
         if (window.Chart && Chart.defaults && Chart.defaults.font) {
-            Chart.defaults.font.family = "Outfit, system-ui, sans-serif";
+            Chart.defaults.font.family = '"Anek Latin", system-ui, sans-serif';
         }
 
         wellbeingChart = new Chart(ctx, {
@@ -2060,27 +1735,20 @@ async function loadAnalytics(days = 30) {
                 datasets: [{
                     label: "Wellbeing Score",
                     data: scores,
-                    borderColor: (c) => {
-                        const a = c.chart.chartArea;
-                        if (!a) return "#ffb488";
-                        const g = c.chart.ctx.createLinearGradient(a.left, 0, a.right, 0);
-                        g.addColorStop(0, "#b16cff"); g.addColorStop(0.5, "#ff6f9f"); g.addColorStop(1, "#ffb488");
-                        return g;
-                    },
+                    borderColor: "#fff",
                     backgroundColor: (c) => {
                         const a = c.chart.chartArea;
-                        if (!a) return "rgba(255, 180, 136, 0.14)";
+                        if (!a) return "transparent";
                         const g = c.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom);
-                        g.addColorStop(0, "rgba(255, 150, 130, 0.32)"); g.addColorStop(1, "rgba(177, 108, 255, 0)");
+                        g.addColorStop(0, "rgba(255, 255, 255, 0.24)"); g.addColorStop(1, "rgba(255, 255, 255, 0)");
                         return g;
                     },
                     borderWidth: 3,
                     fill: true,
-                    tension: 0.4,
-                    pointBackgroundColor: "#fff6ee",
-                    pointBorderColor: "#ff9a8a",
-                    pointBorderWidth: 2,
-                    pointRadius: 3.5,
+                    cubicInterpolationMode: "monotone",
+                    pointBackgroundColor: "#fff",
+                    pointBorderWidth: 0,
+                    pointRadius: 4,
                     pointHoverRadius: 6,
                 }]
             },
@@ -2090,25 +1758,26 @@ async function loadAnalytics(days = 30) {
                 plugins: {
                     legend: { display: false },
                     tooltip: {
-                        backgroundColor: "rgba(42,24,54,0.96)",
-                        titleColor: "#fff6ee",
-                        bodyColor: "rgba(255,240,230,0.8)",
-                        borderColor: "rgba(255,255,255,0.14)",
-                        borderWidth: 1,
-                        cornerRadius: 12,
+                        backgroundColor: "#fff",
+                        titleColor: "#0b0b10",
+                        bodyColor: "#0b0b10",
+                        titleFont: { size: 16, weight: 600 },
+                        bodyFont: { size: 16 },
+                        displayColors: false,
+                        cornerRadius: 8,
                         padding: 12,
                     }
                 },
                 scales: {
                     x: {
-                        grid: { color: "rgba(255,240,230,0.07)" },
-                        ticks: { color: "rgba(255,240,230,0.6)", font: { size: 11 } },
+                        grid: { color: "rgba(255,255,255,0.18)" },
+                        ticks: { color: "#fff", font: { size: 15 } },
                     },
                     y: {
                         min: 0,
                         max: 100,
-                        grid: { color: "rgba(255,240,230,0.07)" },
-                        ticks: { color: "rgba(255,240,230,0.6)", font: { size: 11 }, stepSize: 25 },
+                        grid: { color: "rgba(255,255,255,0.18)" },
+                        ticks: { color: "#fff", font: { size: 15 }, stepSize: 25 },
                     }
                 },
                 interaction: { intersect: false, mode: "index" },
@@ -2124,11 +1793,10 @@ async function loadAnalytics(days = 30) {
 document.querySelectorAll(".analytics-range-btn").forEach(btn => {
     btn.addEventListener("click", () => {
         document.querySelectorAll(".analytics-range-btn").forEach(b => {
-            b.classList.remove("active", "border-primary/40", "text-primary", "bg-primary/10");
-            b.classList.add("border-white/10", "text-on-surface-variant");
+            b.classList.toggle("active", b === btn);
+            b.setAttribute("aria-pressed", b === btn);
         });
-        btn.classList.add("active", "border-primary/40", "text-primary", "bg-primary/10");
-        btn.classList.remove("border-white/10", "text-on-surface-variant");
+        placeMarks();
         loadAnalytics(parseInt(btn.dataset.days) || 30);
     });
 });
@@ -2138,35 +1806,39 @@ document.querySelectorAll(".analytics-range-btn").forEach(btn => {
    LIBRARY VIEW
 =========================================================*/
 
+// light: the colour a room brings while you point at it
 const LIBRARY_CATEGORIES = [
-    { name: "Focus Acoustic", icon: "psychology", query: "focus acoustic instrumental", desc: "Enhance concentration with gentle acoustic flows" },
-    { name: "Deep Calm", icon: "self_improvement", query: "deep calm ambient instrumental", desc: "Lower stress with peaceful ambient soundscapes" },
-    { name: "Restful Ambient", icon: "bedtime", query: "sleep ambient instrumental relaxing", desc: "Drift into restful sleep with soft textures" },
-    { name: "Nature Sounds", icon: "park", query: "nature sounds rain forest instrumental", desc: "Ground yourself with natural acoustic environments" },
-    { name: "Lo-Fi Study", icon: "headphones", query: "lofi study beats instrumental", desc: "Background beats for productive study sessions" },
-    { name: "Meditation", icon: "spa", query: "meditation music tibetan bowls", desc: "Guided meditative journeys with sacred sounds" },
-    { name: "Piano Therapy", icon: "piano", query: "peaceful piano solo classical", desc: "Soothing solo piano for emotional healing" },
-    { name: "Uplifting Energy", icon: "bolt", query: "uplifting happy instrumental acoustic", desc: "Bright acoustic energy to lift your mood" },
+    { name: "Focus Acoustic", light: "steady", query: "focus acoustic instrumental", desc: "Gentle instrumentals to keep your mind on one thing" },
+    { name: "Deep Calm", light: "heavy", query: "deep calm ambient instrumental", desc: "Slow ambient sound for when you're wound up" },
+    { name: "Restful Ambient", light: "heavy", query: "sleep ambient instrumental relaxing", desc: "Soft textures to fall asleep to" },
+    { name: "Nature Sounds", light: "steady", query: "nature sounds rain forest instrumental", desc: "Rain, forest and moving water" },
+    { name: "Lo-Fi Study", light: "anxious", query: "lofi study beats instrumental", desc: "Easy beats for long study sessions" },
+    { name: "Meditation", light: "hopeful", query: "meditation music tibetan bowls", desc: "Tibetan bowls and long, still notes" },
+    { name: "Piano Therapy", light: "heavy", query: "peaceful piano solo classical", desc: "Solo piano for heavy days" },
+    { name: "Uplifting Energy", light: "restless", query: "uplifting happy instrumental acoustic", desc: "Bright acoustic music to lift you" },
 ];
 
 function renderLibrary() {
     const grid = document.getElementById("libraryGrid");
-    if (!grid) return;
+    if (!grid || grid.children.length) return;
 
-    grid.innerHTML = LIBRARY_CATEGORIES.map(cat => `
-        <div class="library-card" onclick="playLibraryCategory('${cat.query}', '${cat.name}')">
-            <div class="card-icon">
-                <span class="material-symbols-outlined text-white/70 text-[20px]">${cat.icon}</span>
-            </div>
-            <h3 class="font-display text-sm font-bold text-white mb-1">${cat.name}</h3>
-            <p class="text-[11px] text-on-surface-variant/70 leading-relaxed">${cat.desc}</p>
-        </div>
-    `).join("");
+    LIBRARY_CATEGORIES.forEach(room => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "library-card";
+        button.innerHTML = `<strong>${room.name}</strong><span>${room.desc}</span>`;
+        button.addEventListener("click", () => playLibraryCategory(room.query, room.name));
+        button.addEventListener("pointerenter", e => Light.feel(room.light, e.clientX, e.clientY));
+        button.addEventListener("focus", () => Light.feel(room.light));
+        grid.appendChild(button);
+    });
+    grid.addEventListener("pointerleave", () => { if (ownMood) Light.feel(ownMood); });
 }
 
 async function playLibraryCategory(query, categoryName) {
     if (!spotifyToken || !deviceId) {
-        showToast("Connect Spotify first to play library tracks.");
+        showToast("Connect Spotify first");
+        setTimeout(() => openSheet(miniPlayer)); // after this click has closed any open sheet
         return;
     }
 
@@ -2183,11 +1855,11 @@ async function playLibraryCategory(query, categoryName) {
             // Switch to chat view to see player
             document.querySelector('[data-tab="chat"]').click();
         } else {
-            showToast("No tracks found for this category.");
+            showToast("Spotify found nothing for this one");
         }
     } catch (e) {
         console.error("Library play error:", e);
-        showToast("Failed to search tracks.");
+        showToast("Spotify didn't answer. Please try again.");
     }
 }
 
@@ -2206,11 +1878,7 @@ async function loadCommunityPosts() {
     // Show a loading placeholder immediately so the panel is never blank
     // while the request is in flight.
     if (!container.dataset.loaded) {
-        container.innerHTML = `
-            <div class="text-center py-16 text-on-surface-variant/60">
-                <span class="material-symbols-outlined text-[48px] mb-3 block opacity-30 animate-pulse">forum</span>
-                <p class="text-sm">Loading reflections…</p>
-            </div>`;
+        container.innerHTML = `<p class="empty">Loading posts…</p>`;
     }
 
     try {
@@ -2220,27 +1888,14 @@ async function loadCommunityPosts() {
         container.dataset.loaded = "1";
 
         if (posts.length === 0) {
-            container.innerHTML = `
-                <div class="text-center py-16 text-on-surface-variant/60">
-                    <span class="material-symbols-outlined text-[48px] mb-3 block opacity-30">forum</span>
-                    <p class="text-sm">Be the first to share a reflection.</p>
-                </div>`;
+            container.innerHTML = `<p class="empty">Nobody has posted in the last 15 minutes. Say what's on your mind.</p>`;
             return;
         }
 
         container.innerHTML = posts.map(post => {
             const time = post.timestamp ? new Date(post.timestamp + "Z").toLocaleDateString("en-IN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
-            const moodEmoji = { happy: "😊", calm: "😌", sad: "😢", anxious: "😰", grateful: "🙏", hopeful: "🌟" };
-            const tagHtml = post.mood_tag ? `<span class="community-mood-tag">${moodEmoji[post.mood_tag] || ""} ${escapeHtml(post.mood_tag)}</span>` : "";
-
-            return `<div class="community-card">
-                <div class="flex items-center justify-between mb-2">
-                    <span class="text-xs font-semibold text-white/90">${escapeHtml(post.alias || "Anonymous")}</span>
-                    <span class="text-[10px] text-on-surface-variant/50">${time}</span>
-                </div>
-                <p class="text-sm text-on-surface-variant/90 leading-relaxed">${escapeHtml(post.content)}</p>
-                ${tagHtml ? `<div class="mt-3">${tagHtml}</div>` : ""}
-            </div>`;
+            const by = [post.alias || "Anonymous", post.mood_tag && `feeling ${post.mood_tag}`, time].filter(Boolean).join(", ");
+            return `<article class="community-card"><p>${escapeHtml(post.content)}</p><footer>${escapeHtml(by)}</footer></article>`;
         }).join("");
 
         // Scroll to bottom
@@ -2249,11 +1904,7 @@ async function loadCommunityPosts() {
         console.error("Failed to load community posts:", e);
         // Never leave the panel blank — show a recoverable error state
         if (!container.dataset.loaded) {
-            container.innerHTML = `
-                <div class="text-center py-16 text-on-surface-variant/60">
-                    <span class="material-symbols-outlined text-[48px] mb-3 block opacity-30">cloud_off</span>
-                    <p class="text-sm">Couldn't load reflections. Please try again.</p>
-                </div>`;
+            container.innerHTML = `<p class="empty">The posts didn't load. Please try again.</p>`;
         }
     }
 }
@@ -2289,18 +1940,18 @@ async function submitCommunityPost() {
         if (data.status === "success") {
             communityInput.value = "";
             if (communityMoodTag) communityMoodTag.value = "";
-            showToast(`Posted anonymously as "${data.alias}"`);
+            showToast(`Posted as ${data.alias}`);
             loadCommunityPosts();
         } else if (data.status === "not_posted") {
             // Their words stay in the box; the helplines come first
             showEmergencyPopup();
             showToast("Not posted. This needs more care than the board can give.");
         } else {
-            showToast("Failed to post reflection.");
+            showToast("That didn't post. Please try again.");
         }
     } catch (e) {
         console.error("Community post failed:", e);
-        showToast("Failed to post reflection.");
+        showToast("That didn't post. Please try again.");
     }
 }
 
@@ -2313,11 +1964,22 @@ const startSessionBtn = document.getElementById("startSessionBtn");
 const breathingOverlay = document.getElementById("breathingOverlay");
 const closeBreathingBtn = document.getElementById("closeBreathingBtn");
 const startBreathingBtn = document.getElementById("startBreathingBtn");
-const breathingOrb = document.getElementById("breathingOrb");
 const breathingPhase = document.getElementById("breathingPhase");
 const breathingTimer = document.getElementById("breathingTimer");
 
 let breathingInterval = null;
+let breathId = 0;
+
+// The light swells and shrinks with the breath
+function breatheTo(from, to, ms) {
+    const id = ++breathId, start = performance.now();
+    (function grow() {
+        if (id !== breathId) return;
+        const k = Math.min(1, (performance.now() - start) / ms);
+        Light.orb(from + (to - from) * (0.5 - 0.5 * Math.cos(k * Math.PI)));
+        if (k < 1) requestAnimationFrame(grow);
+    })();
+}
 let breathingActive = false;
 
 // How the user feels, asked directly before and after. (The chat score cannot
@@ -2326,6 +1988,7 @@ const breathingRating = document.getElementById("breathingRating");
 const breathingRatingLabel = document.getElementById("breathingRatingLabel");
 const breathingRatingInput = document.getElementById("breathingRatingInput");
 const saveBreathingBtn = document.getElementById("saveBreathingBtn");
+if (breathingRatingInput) breathingRatingInput.addEventListener("input", () => setFill(breathingRatingInput));
 let finishedSession = null;
 
 function askBreathingRating(question) {
@@ -2355,13 +2018,17 @@ if (saveBreathingBtn) {
         logBreathingSession(Number(breathingRatingInput.value));
         breathingOverlay.classList.add("hidden");
         resetBreathing();
+        setScene();
     });
 }
 
 if (startSessionBtn) {
     startSessionBtn.addEventListener("click", () => {
-        if (breathingOverlay) breathingOverlay.classList.remove("hidden");
+        toggleMenu(false);
+        breathingOverlay.classList.remove("hidden");
+        setScene();
         resetBreathing();
+        setTimeout(() => startBreathingBtn.focus(), 60);
     });
 }
 
@@ -2369,7 +2036,8 @@ if (closeBreathingBtn) {
     closeBreathingBtn.addEventListener("click", () => {
         logBreathingSession(null); // finished, but left without rating
         stopBreathing();
-        if (breathingOverlay) breathingOverlay.classList.add("hidden");
+        breathingOverlay.classList.add("hidden");
+        setScene();
     });
 }
 
@@ -2384,12 +2052,16 @@ if (startBreathingBtn) {
 function resetBreathing() {
     breathingActive = false;
     if (breathingInterval) clearTimeout(breathingInterval);
-    if (breathingOrb) breathingOrb.className = "breathing-orb";
-    if (breathingPhase) breathingPhase.textContent = "Get Ready";
-    if (breathingTimer) breathingTimer.textContent = "Press start to begin";
+    breathId++;
+    Light.orb(0.35);
+    if (breathingPhase) breathingPhase.textContent = "Breathe with the light";
+    if (breathingTimer) breathingTimer.textContent = "Three rounds, 36 seconds";
     if (startBreathingBtn) startBreathingBtn.classList.remove("hidden");
     if (saveBreathingBtn) saveBreathingBtn.classList.add("hidden");
-    if (breathingRatingInput) breathingRatingInput.value = 50;
+    if (breathingRatingInput) {
+        breathingRatingInput.value = 50;
+        setFill(breathingRatingInput);
+    }
     askBreathingRating("How do you feel right now?");
 }
 
@@ -2413,9 +2085,9 @@ async function runBreathingSession() {
         if (!breathingActive || currentCycle >= totalCycles) {
             // Session complete
             breathingActive = false;
-            if (breathingOrb) breathingOrb.className = "breathing-orb";
-            if (breathingPhase) breathingPhase.textContent = "Session Complete ✓";
-            if (breathingTimer) breathingTimer.textContent = "Great job! Take a moment.";
+            breatheTo(0.1, 0.35, 2500);
+            if (breathingPhase) breathingPhase.textContent = "That's three rounds";
+            if (breathingTimer) breathingTimer.textContent = "Take a moment before you go.";
 
             finishedSession = {
                 duration_seconds: Math.round((Date.now() - startTime) / 1000),
@@ -2429,21 +2101,20 @@ async function runBreathingSession() {
         currentCycle++;
 
         // Phase 1: Inhale
-        if (breathingOrb) breathingOrb.className = "breathing-orb inhale";
-        if (breathingPhase) breathingPhase.textContent = "Breathe In";
-        if (breathingTimer) breathingTimer.textContent = `Cycle ${currentCycle}/${totalCycles}`;
+        breatheTo(currentCycle === 1 ? 0.35 : 0.1, 1, phaseDuration);
+        if (breathingPhase) breathingPhase.textContent = "Breathe in";
+        if (breathingTimer) breathingTimer.textContent = `Round ${currentCycle} of ${totalCycles}`;
 
         breathingInterval = setTimeout(() => {
             // Phase 2: Hold
             if (!breathingActive) return;
-            if (breathingOrb) breathingOrb.className = "breathing-orb hold";
             if (breathingPhase) breathingPhase.textContent = "Hold";
 
             breathingInterval = setTimeout(() => {
                 // Phase 3: Exhale
                 if (!breathingActive) return;
-                if (breathingOrb) breathingOrb.className = "breathing-orb exhale";
-                if (breathingPhase) breathingPhase.textContent = "Breathe Out";
+                breatheTo(1, 0.1, phaseDuration);
+                if (breathingPhase) breathingPhase.textContent = "Breathe out";
 
                 breathingInterval = setTimeout(() => {
                     if (!breathingActive) return;
