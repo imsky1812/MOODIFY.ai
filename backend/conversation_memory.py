@@ -38,16 +38,16 @@ def _state(user_email) -> _State:
         return _states[user_email]
 
 
-def _add(user_email, role, text, score=None, emotion=None):
+def _add(user_email, role, text, score=None, emotion=None, risk=None):
     with _lock:
         # Load first: loading after the save would pick this message up twice.
         state = _state(user_email)
-        save_chat_message(user_email, role, text, score, emotion)
+        save_chat_message(user_email, role, text, score, emotion, risk)
         state.messages.append({"role": role, "content": text})
 
 
-def add_user_message(text, user_email, wellbeing_score=None, detected_emotion=None):
-    _add(user_email, "user", text, wellbeing_score, detected_emotion)
+def add_user_message(text, user_email, wellbeing_score=None, detected_emotion=None, risk_level=None):
+    _add(user_email, "user", text, wellbeing_score, detected_emotion, risk_level)
 
 
 def add_assistant_message(text, user_email):

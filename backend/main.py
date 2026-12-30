@@ -23,7 +23,7 @@ from auth import (
     require_auth,
     verify_google_token,
 )
-from chat_service import process_turn
+from chat_service import needs_gentleness, process_turn
 from crisis import crisis_reply, detect_crisis
 from conversation_memory import clear_memory, get_score
 from backup import Backup
@@ -245,7 +245,8 @@ def welcome(user: dict = Depends(require_auth)):
     name = user.get("name", "there")
     response = generate_agent_response(
         f"System directive: The user has just signed in. Their name is {name}. Greet them by name, "
-        "introduce yourself as MOODIFY.ai in one line, direct but warm, and ask what is on their mind.", []
+        "introduce yourself as MOODIFY.ai in one line, direct but warm, and ask what is on their mind.", [],
+        gentle=needs_gentleness(user["email"]),
     )
     if response["ok"]:
         return {"message": response["reply"]}
