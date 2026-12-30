@@ -5,9 +5,9 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-PACKAGE = {"cv2": "opencv-python-headless", "dotenv": "python-dotenv", "speech_recognition": "speechrecognition",
+PACKAGE = {"dotenv": "python-dotenv", "speech_recognition": "speechrecognition",
            "google": "google-auth", "edge_tts": "edge-tts", "static_ffmpeg": "static-ffmpeg"}
-LEGACY_DESKTOP = {"voice_assistant.py", "live_face_emotion.py"}
+LEGACY_DESKTOP = {"voice_assistant.py"}
 OPTIONAL = {"playsound"}
 LINES = [l.strip() for l in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
          if l.strip() and not l.startswith(("#", "-"))]

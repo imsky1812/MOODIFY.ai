@@ -188,7 +188,7 @@ def parse_agent_response(response_text):
 def generate_agent_response(user_text, history_messages, signals=None, gentle=False):
     """Ask the LLM for a reply.
 
-    signals: what other models noticed, e.g. {"face": "sad"}. Hints, not facts.
+    signals: what other models noticed, e.g. {"text": "sadness"}. Hints, not facts.
     gentle:  turn the tough-love character off.
     """
     # Detect language BEFORE the LLM call so it doesn't have to guess
@@ -220,9 +220,3 @@ def generate_agent_response(user_text, history_messages, signals=None, gentle=Fa
         print("LLM error:", e)
         return _failed()
     return parse_agent_response(content)
-
-
-def generate_support_message(emotion):
-    """A short message for a facial emotion, or None if the LLM is unavailable."""
-    response = generate_agent_response(f"I am feeling {emotion}", [], signals={"face": emotion})
-    return response["reply"] if response["ok"] else None

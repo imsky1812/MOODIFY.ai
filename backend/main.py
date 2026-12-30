@@ -13,7 +13,6 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.sessions import SessionMiddleware
 
-import camera_stream
 import spotify_service
 from ai_voice import synthesize_speech
 from auth import (
@@ -40,8 +39,7 @@ from database import (
     log_session,
     upsert_user,
 )
-from llm_response import generate_agent_response, generate_support_message
-from mental_state import calculate_stress_score
+from llm_response import generate_agent_response
 from text_emotion import preload_text_model
 from voice_emotion import SpeechServiceError, transcribe_audio
 
@@ -49,7 +47,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 FRONTEND_DIR = os.path.abspath(os.path.join(BASE_DIR, "..", "frontend"))
 
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
-MAX_FRAME_CHARS = 4 * 1024 * 1024
+MAX_SPEECH_CHARS = 2000
 
 # ================= INIT =================
 
@@ -117,7 +115,6 @@ def delete_account(request: Request, user: dict = Depends(require_auth)):
     email = user["email"]
     delete_user_data(email)
     clear_memory(email)
-    camera_stream.clear_state(email)
     forget_logins(email)
     backup.forget_deleted()
     request.session.clear()
@@ -166,49 +163,6 @@ def analyze_text(data: TextInput, user: dict = Depends(require_auth)):
     }
 
 
-# ================= FACE SUPPORT =================
-
-class FaceEmotionInput(BaseModel):
-    emotion: Literal["angry", "disgust", "fear", "happy", "sad", "surprise", "neutral"]
-
-
-@app.post("/face-support/")
-def face_support(data: FaceEmotionInput, user: dict = Depends(require_auth)):
-    score, risk = calculate_stress_score("neutral", data.emotion)
-    return {
-        "detected_emotion": data.emotion,
-        "wellbeing_score": score,
-        "risk_level": risk,
-        "support_message": generate_support_message(data.emotion) or "I'm here. Tell me what's going on.",
-    }
-
-
-# ================= CAMERA =================
-
-class FrameInput(BaseModel):
-    image: str = Field(max_length=MAX_FRAME_CHARS)
-
-
-@app.post("/analyze-frame/")
-def analyze_frame(data: FrameInput, user: dict = Depends(require_auth)):
-    email = user["email"]
-    new_emotion = camera_stream.analyze_base64_frame(email, data.image)
-    if new_emotion:
-        score, risk = calculate_stress_score("neutral", new_emotion)
-        camera_stream.update_state(email, score, risk, generate_support_message(new_emotion))
-    return camera_stream.get_state(email)
-
-
-@app.get("/camera-state")
-def get_camera_state(user: dict = Depends(require_auth)):
-    return camera_stream.get_state(user["email"])
-
-
-@app.get("/stop-camera")
-def stop_camera(user: dict = Depends(require_auth)):
-    return {"status": "camera stopped"}
-
-
 # ================= VOICE =================
 
 # A plain `def`, so FastAPI runs this slow work in a thread instead of
@@ -236,12 +190,22 @@ def analyze_audio(audio: UploadFile = File(...), user: dict = Depends(require_au
     return {
         "text": text,
         "reply": turn["reply"],
-        "audio_b64": synthesize_speech(turn["reply"]),
         "command": turn["command"],
         "music_query": turn["music_query"],
         "wellbeing_score": turn["wellbeing_score"],
         "risk_level": turn["risk_level"],
     }
+
+
+class SpeechInput(BaseModel):
+    text: str = Field(min_length=1, max_length=MAX_SPEECH_CHARS)
+
+
+# Separate from the reply, so nobody waits for audio before they can read the
+# answer or see the helplines.
+@app.post("/api/speech")
+def speech(data: SpeechInput, user: dict = Depends(require_auth)):
+    return {"audio_b64": synthesize_speech(data.text)}
 
 
 @app.get("/stop-voice")

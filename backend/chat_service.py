@@ -1,5 +1,4 @@
 """One chat turn, shared by text and voice so they can never behave differently."""
-import camera_stream
 from conversation_memory import (
     add_assistant_message,
     add_user_message,
@@ -35,9 +34,6 @@ def process_turn(user_email: str, text: str) -> dict:
             emotion = detect_text_emotion(text)
             if emotion:
                 signals["text"] = emotion
-        face = camera_stream.recent_emotion(user_email)
-        if face:
-            signals["face"] = face
         gentle = any(
             m["role"] == "user" and detect_crisis(m["content"]) for m in history[-CRISIS_MEMORY:]
         )
