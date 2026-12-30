@@ -114,7 +114,7 @@ Your output MUST be a JSON object with these keys:
 - "command": String representing a Spotify command. Values:
   - "play_song:<song_name>" (if user asks for a specific song like "play Shape of You" or "play kesariya")
   - "play_artist:<artist_name>" (if user asks for a specific artist like "play Ed Sheeran" or "play arijit singh")
-  - "play_mood:<mood>" (if you decide to play or change background music based on their wellbeing score: "sad", "calm", "neutral", "happy". Do this when they discuss emotional topics, or when their mood changes significantly, or if they ask for mood music)
+  - "play_mood:<mood>" (if you decide to play or change background music based on their wellbeing score: "calm", "neutral" or "happy". Use "sad" ONLY if they ask for sad music. Do this when they discuss emotional topics, or when their mood changes significantly, or if they ask for mood music)
   - "pause", "next", "previous", "stop", "volume_up", "volume_down" (if user asks for playback control)
   - "none" (if no music command or background music change is needed)
 - "music_query": A clean search string to play (e.g. the song/artist name) if command is play_song or play_artist, otherwise null.
@@ -137,6 +137,7 @@ Do not use tough love, challenges, battle metaphors or humour. Be warm, brief an
 seriously, and gently encourage them to contact someone they trust or Tele-MANAS (14416 in India, free, 24x7).
 Never describe methods and never suggest they are exaggerating. Do not change the music."""
 
+MAX_LLM_CHARS = 4000
 EMOTIONS = {"anger", "disgust", "fear", "joy", "neutral", "sadness", "surprise"}
 COMMANDS = re.compile(r"(play_song|play_artist|play_mood):.+|pause|next|previous|stop|volume_up|volume_down")
 
@@ -185,6 +186,15 @@ def parse_agent_response(response_text):
 
 # ================= UNIFIED AGENT RESPONSE =================
 
+def _shorten(message):
+    """Keep the start and the end of a very long message; the rest costs too much."""
+    text = message["content"]
+    if len(text) <= MAX_LLM_CHARS:
+        return message
+    half = MAX_LLM_CHARS // 2
+    return {**message, "content": f"{text[:half]} [...] {text[-half:]}"}
+
+
 def generate_agent_response(user_text, history_messages, signals=None, gentle=False):
     """Ask the LLM for a reply.
 
@@ -203,8 +213,8 @@ def generate_agent_response(user_text, history_messages, signals=None, gentle=Fa
         prompt += GENTLE_MODE
 
     # Limit to the last 10 messages for faster responses
-    messages = [{"role": "system", "content": prompt}, *history_messages[-10:],
-                {"role": "user", "content": user_text}]
+    messages = [{"role": "system", "content": prompt},
+                *map(_shorten, [*history_messages[-10:], {"role": "user", "content": user_text}])]
     try:
         completion = client.chat.completions.create(
             model=os.getenv("GROQ_MODEL") or DEFAULT_MODEL,

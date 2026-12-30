@@ -510,29 +510,20 @@ function browserUtterance(text) {
 // Chrome loads its voices in the background; asking early has them ready in time
 window.speechSynthesis?.getVoices();
 
-/* Say a reply that is already on screen. Resolves when the speech is over. */
-async function speakReply(text) {
-    let audioB64 = "";
-    try {
-        const res = await fetch("/api/speech", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text }),
-            signal: AbortSignal.timeout(20000)
-        });
-        if (res.ok) audioB64 = (await res.json()).audio_b64;
-    } catch (e) {
-        console.warn("Speech unavailable, using the browser's voice:", e);
-    }
-
-    // They may have closed voice mode while the speech was being made
+/* Say a reply that is already on screen. Resolves when the speech is over.
+   The server is still making it, so the first words play before the last exist. */
+async function speakReply(text, url) {
+    // They may have closed voice mode while the reply was on its way
     if (!voiceModal.classList.contains("hidden")) {
         duckSpotifyVolume();
-        const played = audioB64 && await new Promise(resolve => {
-            const audio = new Audio("data:audio/mp3;base64," + audioB64);
+        const played = url && await new Promise(resolve => {
+            const audio = new Audio(url);
+            // Nothing within 10 seconds: stop waiting and use the browser's voice
+            const giveUp = setTimeout(() => { audio.src = ""; resolve(false); }, 10000);
+            audio.onplaying = () => clearTimeout(giveUp);
             audio.onended = () => resolve(true);
-            audio.onerror = () => resolve(false);
-            audio.play().catch(() => resolve(false));
+            audio.onerror = () => { clearTimeout(giveUp); resolve(audio.currentTime > 0); };
+            audio.play().catch(() => { clearTimeout(giveUp); resolve(false); });
         });
         if (!played) {
             await new Promise(resolve => {
@@ -582,14 +573,14 @@ async function processAudioRecording() {
            
            // Show captions of what the bot is about to say
            voiceStatus.innerText = data.reply;
-           await speakReply(data.reply);
+           await speakReply(data.reply, data.speech_url);
         } else {
             isProcessingAudio = false;
             voiceStatus.innerText = "Speak when ready...";
         }
     } catch(e) {
         console.error("Audio post failed", e);
-        voiceStatus.innerText = "Network Error";
+        voiceStatus.innerText = "That didn't reach me. Please say it again. If it's urgent, call 14416 (Tele-MANAS, India) or your local emergency number.";
         isProcessingAudio = false;
     }
 }
@@ -1171,13 +1162,9 @@ async function playWellbeingSong() {
         }
     }
     
-    // Map score to query (all must be calm acoustic instrumental but with vibe matched to score)
-    let query = "calm acoustic instrumental";
-    if (score < 45) {
-        query = "sad acoustic instrumental";
-    } else if (score > 75) {
-        query = "happy acoustic instrumental";
-    }
+    // Never sad music on our own initiative: it can deepen a low mood
+    const mood = score > 75 ? "happy" : "calm";
+    const query = `${mood} acoustic instrumental`;
     
     try {
         const res = await fetch(`/spotify-search?query=${encodeURIComponent(query)}`);
@@ -1190,7 +1177,7 @@ async function playWellbeingSong() {
             currentTrackIndex = 0;
             
             playTrack(randomTrack);
-            showToast(`Adjusting vibe to wellbeing score: ${score}%`);
+            showToast(`Playing something ${mood}`);
         }
     } catch (err) {
         console.error("Error playing wellbeing song:", err);
@@ -1413,6 +1400,8 @@ function addMessage(text,cls){
         behavior:"smooth"
     })
 
+    return div
+
 }
 
 /* =========================================================
@@ -1427,7 +1416,7 @@ async function sendMessage(){
 
     if(!text) return
 
-    addMessage(text,"user")
+    const bubble=addMessage(text,"user")
 
     input.value=""
 
@@ -1445,7 +1434,7 @@ async function sendMessage(){
             body:JSON.stringify({text})
         })
 
-        if(!res.ok) throw new Error(`HTTP ${res.status}`)
+        if(!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), {status:res.status})
 
         const data=await res.json()
 
@@ -1476,8 +1465,22 @@ async function sendMessage(){
 
     }catch(err){
 
+        console.error("Message not sent:", err)
         typing.remove()
-        addMessage("Something went wrong.","bot")
+
+        // Give their words back, unless they have already started a new message
+        if(!input.value){
+            input.value=text
+            if(bubble) bubble.remove()
+        }
+
+        // We could not read the message, so we cannot know how urgent it was
+        addMessage(
+            (err.status===401
+                ? "You've been signed out, so that didn't send. Copy your message, then refresh the page and sign in again."
+                : "That didn't send. It's a problem on my side, and your message is back in the box. Please try again.")
+            + " If this is urgent, call 14416 (Tele-MANAS, India, free, 24 hours) or your local emergency number.",
+            "bot")
 
     }
 
@@ -2288,6 +2291,12 @@ async function submitCommunityPost() {
             if (communityMoodTag) communityMoodTag.value = "";
             showToast(`Posted anonymously as "${data.alias}"`);
             loadCommunityPosts();
+        } else if (data.status === "not_posted") {
+            // Their words stay in the box; the helplines come first
+            showEmergencyPopup();
+            showToast("Not posted. This needs more care than the board can give.");
+        } else {
+            showToast("Failed to post reflection.");
         }
     } catch (e) {
         console.error("Community post failed:", e);

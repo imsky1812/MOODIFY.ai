@@ -3,18 +3,19 @@ import secrets
 import sys
 import threading
 from contextlib import asynccontextmanager
+from itertools import chain
 from typing import Literal, Optional
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.sessions import SessionMiddleware
 
 import spotify_service
-from ai_voice import synthesize_speech
+from ai_voice import get_speech, start_speech
 from auth import (
     forget_logins,
     load_session_secret,
@@ -23,6 +24,7 @@ from auth import (
     verify_google_token,
 )
 from chat_service import process_turn
+from crisis import crisis_reply, detect_crisis
 from conversation_memory import clear_memory, get_score
 from backup import Backup
 from database import (
@@ -47,7 +49,6 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 FRONTEND_DIR = os.path.abspath(os.path.join(BASE_DIR, "..", "frontend"))
 
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
-MAX_SPEECH_CHARS = 2000
 
 # ================= INIT =================
 
@@ -141,7 +142,8 @@ def serve_privacy():
 # ================= TEXT CHAT =================
 
 class TextInput(BaseModel):
-    text: str = Field(max_length=4000)
+    # Generous, so that nobody who pours their heart out is turned away unread
+    text: str = Field(max_length=20000)
 
 
 @app.post("/analyze-text/")
@@ -190,6 +192,7 @@ def analyze_audio(audio: UploadFile = File(...), user: dict = Depends(require_au
     return {
         "text": text,
         "reply": turn["reply"],
+        "speech_url": "/api/speech/" + start_speech(turn["reply"], user["email"]),
         "command": turn["command"],
         "music_query": turn["music_query"],
         "wellbeing_score": turn["wellbeing_score"],
@@ -197,15 +200,19 @@ def analyze_audio(audio: UploadFile = File(...), user: dict = Depends(require_au
     }
 
 
-class SpeechInput(BaseModel):
-    text: str = Field(min_length=1, max_length=MAX_SPEECH_CHARS)
-
-
-# Separate from the reply, so nobody waits for audio before they can read the
-# answer or see the helplines.
-@app.post("/api/speech")
-def speech(data: SpeechInput, user: dict = Depends(require_auth)):
-    return {"audio_b64": synthesize_speech(data.text)}
+# Speech is being made from the moment the reply is ready, and is sent while it is
+# still being made, so the first words can play early.
+@app.get("/api/speech/{speech_id}")
+def speech(speech_id: str, user: dict = Depends(require_auth)):
+    found = get_speech(speech_id, user["email"])
+    if not found:
+        raise HTTPException(status_code=404, detail="Speech not found")
+    chunks = found.chunks()
+    first = next(chunks, None)
+    if first is None:  # the page then uses the browser's own voice
+        raise HTTPException(status_code=503, detail="Speech is unavailable")
+    return StreamingResponse(chain([first], chunks), media_type="audio/mpeg",
+                             headers={"Cache-Control": "no-store"})
 
 
 @app.get("/stop-voice")
@@ -410,6 +417,10 @@ def api_create_community_post(data: CommunityPostInput, user: dict = Depends(req
     content = data.content.strip()
     if not content:
         raise HTTPException(status_code=400, detail="Post content cannot be empty")
+    # Nobody on the board is trained to answer this, so it goes to the helplines
+    crisis_language = detect_crisis(content)
+    if crisis_language:
+        return {"status": "not_posted", "risk_level": "HIGH", "message": crisis_reply(crisis_language)}
     try:
         alias = create_community_post(email, content, data.mood_tag)
         return {"status": "success", "alias": alias}
