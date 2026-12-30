@@ -5,27 +5,26 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy · MOODIFY.ai</title>
 <link rel="icon" href="/static/favicon.ico">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&display=swap">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400..700&display=swap">
+<link rel="stylesheet" href="/static/moodify.css?v=10">
 <style>
-:root{color-scheme:dark}
-body{margin:0;background:linear-gradient(165deg,#1f1030,#160c1f 45%,#120a18) fixed;color:#fff6ee;font:17px/1.65 Outfit,system-ui,sans-serif}
-main{max-width:680px;margin:0 auto;padding:48px 24px 80px}
-h1{font-size:34px;line-height:1.2;margin:24px 0 12px}
-h2{font-size:20px;margin:40px 0 10px;color:#ffb488}
-p,li{color:rgba(255,240,230,.86)}
-a{color:#ffb488}
-ul{padding-left:20px}li{margin:8px 0}
-.box{margin-top:16px;padding:20px;border:1px solid rgba(255,255,255,.16);border-radius:20px;background:rgba(255,255,255,.06)}
-.box p{margin-top:0}
-button{font:inherit;font-weight:600;padding:12px 22px;border:0;border-radius:999px;background:#c9304f;color:#fff;cursor:pointer}
-button:disabled{opacity:.6;cursor:default}
-:focus-visible{outline:2px solid #ffb488;outline-offset:3px}
+main { position: relative; max-width: 760px; margin: 0 auto; padding: calc(var(--pad) * .6) 24px 110px; }
+h1 { margin: 60px 0 26px; }
+h2 { font-size: 30px; line-height: 1.1; letter-spacing: -.02em; margin: 58px 0 14px; }
+p, li { font-size: 20px; line-height: 1.5; }
+p + p, ul + p { margin-top: 16px; }
+li + li { margin-top: 12px; }
+strong { font-weight: 650; }
+.pill { margin-top: 24px; }
 </style>
 </head>
 <body>
-<main>
-<a href="/">← Back to MOODIFY.ai</a>
-<h1>What happens to your data</h1>
+<canvas id="light" data-mood="steady" aria-hidden="true"></canvas>
+<main data-words>
+<a class="brand" href="/">moodify</a>
+<h1 class="title">What happens to your data</h1>
 <p>You may tell MOODIFY.ai personal things. Here is what is kept, and who else handles it.</p>
 
 <h2>What we store</h2>
@@ -52,13 +51,13 @@ button:disabled{opacity:.6;cursor:default}
 <p>This is not a medical service, and the wellbeing score is not a diagnosis. In India, Tele-MANAS on <a href="tel:14416">14416</a> is free, 24 hours a day. Elsewhere, see <a href="https://findahelpline.com" rel="noopener">findahelpline.com</a>.</p>
 
 <h2>Delete your data</h2>
-<div class="box">
 <p>This permanently removes your account, chats, scores, sessions, posts and Spotify link. It cannot be undone. To remove sign-in records from the owner's Google Sheet as well, email <a href="mailto:sarveshkyadav18@gmail.com">sarveshkyadav18@gmail.com</a>.</p>
-<button id="delete" type="button">Delete everything about me</button>
+<button id="delete" class="pill" type="button">Delete everything about me</button>
 <p id="status" role="status" style="margin:14px 0 0"></p>
-</div>
 </main>
+<script src="/static/light.js?v=1"></script>
 <script>
+Light.calm(true);
 const button = document.getElementById("delete"), status = document.getElementById("status");
 button.addEventListener("click", async () => {
   if (!confirm("Permanently delete your account and everything in it?")) return;

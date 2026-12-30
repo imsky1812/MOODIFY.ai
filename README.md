@@ -169,7 +169,7 @@ A full-screen meditation overlay with:
 * **Animated breathing orb** — scales up on inhale, pulses on hold, scales down on exhale
 * **3-cycle 4-4-4 breathing pattern** (inhale · hold · exhale)
 * **Session logging** — duration, plus how you rate yourself before and after
-* Glassmorphism dark UI with smooth CSS transitions
+* Full-screen drifting light that changes colour with your mood
 
 ---
 
@@ -263,10 +263,10 @@ These are passed to the LLM as hints for its reply and music choice.
 
 ### Frontend
 * **HTML5** — semantic structure
-* **CSS3** — obsidian glassmorphism UI with micro-animations
+* **CSS3** — one shared stylesheet, no framework
+* **WebGL2** — the drifting light behind every page
 * **JavaScript** — vanilla ES6+ with modular architecture
 * **Chart.js** — wellbeing analytics visualization
-* **Tailwind CSS** — utility-first styling
 
 ### Music Integration
 * **Spotify Web Playback SDK** — in-browser music player
@@ -281,7 +281,8 @@ MOODIFY.ai
 │
 ├── frontend/
 │   ├── index.html            # Main SPA with 5 view panels
-│   ├── moodify.css           # Custom animations & component styles
+│   ├── moodify.css           # Styles shared by every page
+│   ├── light.js              # The drifting light and its moods
 │   ├── script.js             # Core logic, tab switching, analytics
 │   ├── landing.html          # Public landing page
 │   └── privacy.html          # Privacy notice & data deletion

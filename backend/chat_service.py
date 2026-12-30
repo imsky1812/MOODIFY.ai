@@ -108,4 +108,5 @@ def process_turn(user_email: str, text: str) -> dict:
         "music_query": music_query,
         "wellbeing_score": wellbeing,
         "risk_level": response["risk_level"],
+        "emotion": emotion or response["emotion"],
     }

@@ -162,6 +162,7 @@ def analyze_text(data: TextInput, user: dict = Depends(require_auth)):
         "command": turn["command"],
         "wellbeing_score": turn["wellbeing_score"],
         "risk_level": turn["risk_level"],
+        "emotion": turn["emotion"],
     }
 
 
@@ -175,7 +176,7 @@ def analyze_audio(audio: UploadFile = File(...), user: dict = Depends(require_au
     if len(data) > MAX_AUDIO_BYTES:
         raise HTTPException(status_code=413, detail="Recording is too long")
 
-    turn = {"command": None, "music_query": None, "risk_level": "UNKNOWN",
+    turn = {"command": None, "music_query": None, "risk_level": "UNKNOWN", "emotion": None,
             "wellbeing_score": get_score(user["email"])}
     text = ""
     try:
@@ -197,6 +198,7 @@ def analyze_audio(audio: UploadFile = File(...), user: dict = Depends(require_au
         "music_query": turn["music_query"],
         "wellbeing_score": turn["wellbeing_score"],
         "risk_level": turn["risk_level"],
+        "emotion": turn["emotion"],
     }
 
 
