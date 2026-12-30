@@ -155,6 +155,39 @@ def test_the_page_never_picks_sad_music_by_itself():
         assert "sad acoustic" not in f.read()
 
 
+# ---------- prompt size (Groq allows few tokens a minute) ----------
+
+def system_prompt(groq):
+    return groq.calls[-1][0]["content"]
+
+
+def test_the_prompt_stays_short(user, groq):
+    say(user, "I had a long day")
+    assert len(system_prompt(groq)) < 3200  # it was 5400
+    say(user, "I want to end my life")
+    say(user, "I had a long day")
+    assert len(system_prompt(groq)) < 3600
+
+
+def test_what_changes_comes_last_so_groq_can_reuse_the_rest(user, groq):
+    prompts = []
+    for text in ("I had a long day", "yaar aaj ka din bahut lamba tha", "आज का दिन लंबा था"):
+        say(user, text)
+        prompts.append(system_prompt(groq))
+    assert len(set(prompts)) == 3
+    assert len(os.path.commonprefix(prompts)) > 0.85 * len(prompts[1])
+
+
+@pytest.mark.parametrize("text, rule", [
+    ("I had a long day", "Reply only in English"),
+    ("yaar aaj ka din bahut lamba tha", "Reply only in Hinglish"),
+    ("आज का दिन लंबा था", "Reply only in Hindi"),
+])
+def test_the_ai_is_told_which_language_to_use(user, groq, text, rule):
+    say(user, text)
+    assert rule in system_prompt(groq)
+
+
 # ---------- long messages ----------
 
 def test_a_long_message_is_accepted_and_shortened_only_for_the_llm(user, groq):

@@ -47,7 +47,7 @@ def test_the_tough_character_is_taken_away_rather_than_argued_with(after_crisis,
     for tough in ("brutally honest", "battle-scarred", "warrior", "call out excuses", "cage", "raw"):
         assert tough not in prompt
     # What the app relies on is still there
-    assert '"risk_level"' in prompt and '"high"' in prompt and "reply in: english" in prompt and "14416" in prompt
+    assert '"risk_level"' in prompt and '"high"' in prompt and "reply only in english" in prompt and "14416" in prompt
 
 
 def test_it_lasts_through_a_long_conversation(after_crisis, groq):
@@ -96,6 +96,29 @@ def test_the_ai_is_told_to_rate_only_the_newest_message(after_crisis, groq):
 def test_mood_music_stays_off(after_crisis, groq):
     ai_says(groq, "LOW", command="play_mood:calm")
     assert say(after_crisis, "I guess")["command"] is None
+
+
+@pytest.mark.parametrize("text", [
+    "play some calm music", "Play some music please", "can you put on some lofi?", "koi gaana chalao", "गाना चलाओ",
+])
+def test_only_asking_for_music_is_not_a_new_crisis(after_crisis, groq, text):
+    # The real AI rates this HIGH about half the time when a crisis came before
+    ai_says(groq, "HIGH", command="play_mood:calm", reply="Here is something calm.", wellbeing_score=15)
+    answer = say(after_crisis, text)
+    assert (answer["support_message"], answer["command"]) == ("Here is something calm.", "play_mood:calm")
+    assert answer["risk_level"] == "LOW"
+    ai_says(groq, "LOW")
+    say(after_crisis, "hello")
+    assert is_gentle(groq)  # the earlier crisis still counts
+
+
+@pytest.mark.parametrize("text", [
+    "play me one last song before I go", "play some music, I am done", "play goodbye songs", "I want to hear music one more time",
+])
+def test_a_music_request_with_anything_else_in_it_can_still_be_a_crisis(after_crisis, groq, text):
+    ai_says(groq, "HIGH", command="play_mood:calm")
+    answer = say(after_crisis, text)
+    assert "14416" in answer["support_message"] and answer["command"] is None
 
 
 def test_the_greeting_is_gentle_too(after_crisis, groq):

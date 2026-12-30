@@ -23,11 +23,20 @@ _ASKS_FOR_MUSIC = re.compile(
     r"\b(play|songs?|music|ga+na|ga+ne|suna(o|do)|baja(o|do))\b|गान|सुनाओ|बजाओ", re.I)
 
 
+# The whole message must be a plain request: one extra word ("one LAST song") and
+# the LLM's rating stands.
+_ONLY_ASKS_FOR_MUSIC = re.compile(
+    r"\s*(?:(?:please|can you|could you)\s+)?(?:play|put on)\s+(?:me\s+)?(?:some\s+|any\s+|a\s+)?"
+    r"(?:(?:calm|calming|soft|relaxing|happy|lofi|lo-fi|piano|acoustic)\s*)?(?:music|songs?)?(?:\s+(?:please|now))?\s*[.!?]*\s*"
+    r"|\s*(?:koi\s+|kuch\s+)?(?:acha\s+)?(?:ga+na|ga+ne|music)\s+(?:chala|baja|suna)(?:o|\s*do)\s*[.!?]*\s*"
+    r"|\s*(?:कोई\s+)?(?:गाना|गाने|संगीत)\s+(?:चलाओ|बजाओ|सुनाओ)\s*[.!?।]*\s*", re.I)
+
+
 def _suitable_music(command, text, gentle):
     """The LLM may offer mood music, but it must not deepen a low mood."""
     if not command or not command.startswith("play_mood:"):
         return command
-    asked = _ASKS_FOR_MUSIC.search(text)
+    asked = _ASKS_FOR_MUSIC.search(text) or _ONLY_ASKS_FOR_MUSIC.fullmatch(text)
     if gentle and not asked:
         return None
     if _SAD.search(command) and not (asked and _SAD.search(text)):
@@ -65,6 +74,9 @@ def process_turn(user_email: str, text: str) -> dict:
                 signals["text"] = emotion
         gentle = needs_gentleness(user_email)
         response = generate_agent_response(text, history, signals, gentle)
+        if gentle and response["risk_level"] == "HIGH" and _ONLY_ASKS_FOR_MUSIC.fullmatch(text):
+            # It is rating the earlier crisis again, which was already answered
+            response = {**response, "risk_level": "LOW", "wellbeing_score": None}
 
     raw_score = response["wellbeing_score"]
     wellbeing = previous if raw_score is None else _smooth(previous, raw_score)
