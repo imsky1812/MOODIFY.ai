@@ -9,12 +9,13 @@ from conversation_memory import (
     set_score,
 )
 from crisis import crisis_reply, detect_crisis
+from database import get_recent_risks
 from llm_response import generate_agent_response, get_reply_language
 from text_emotion import detect_text_emotion
 
 CRISIS_SCORE = 10          # used when we answer without asking the LLM
 CRISIS_MAX_SCORE = 20      # top of the "severe distress" band
-CRISIS_MEMORY = 10         # stay gentle while a crisis is this recent (messages)
+GENTLE_HOURS = 48          # no tough love for this long after a crisis
 
 
 _SAD = re.compile(r"\b(sad|melanchol\w*|depress\w*|heartbr\w*|gloomy|dard|dukh\w*|uda+s\w*)\b|उदास|दुख|दर्द", re.I)
@@ -32,6 +33,14 @@ def _suitable_music(command, text, gentle):
     if _SAD.search(command) and not (asked and _SAD.search(text)):
         return "play_mood:calm"
     return command
+
+
+def needs_gentleness(user_email):
+    """Was there a crisis lately, noticed by the wording or by the LLM?"""
+    return any(
+        risk == "HIGH" or (risk is None and detect_crisis(text))
+        for risk, text in get_recent_risks(user_email, GENTLE_HOURS)
+    )
 
 
 def _smooth(previous, new):
@@ -54,9 +63,7 @@ def process_turn(user_email: str, text: str) -> dict:
             emotion = detect_text_emotion(text)
             if emotion:
                 signals["text"] = emotion
-        gentle = any(
-            m["role"] == "user" and detect_crisis(m["content"]) for m in history[-CRISIS_MEMORY:]
-        )
+        gentle = needs_gentleness(user_email)
         response = generate_agent_response(text, history, signals, gentle)
 
     raw_score = response["wellbeing_score"]
@@ -79,6 +86,7 @@ def process_turn(user_email: str, text: str) -> dict:
         # Only log a score that was actually measured this turn
         wellbeing_score=wellbeing if raw_score is not None else None,
         detected_emotion=emotion or response["emotion"],
+        risk_level=response["risk_level"],
     )
     add_assistant_message(reply, user_email)
 

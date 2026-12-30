@@ -84,6 +84,7 @@ def init_db():
             text TEXT NOT NULL,
             wellbeing_score INTEGER,
             detected_emotion TEXT,
+            risk_level TEXT,
             timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY(user_email) REFERENCES users(email)
         );
@@ -121,6 +122,12 @@ def init_db():
     # Migration for existing databases
     try:
         conn.execute("ALTER TABLE users ADD COLUMN anonymous_name TEXT;")
+        conn.commit()
+    except sqlite3.OperationalError:
+        pass
+
+    try:
+        conn.execute("ALTER TABLE chat_history ADD COLUMN risk_level TEXT;")
         conn.commit()
     except sqlite3.OperationalError:
         pass
@@ -202,13 +209,14 @@ def save_chat_message(
     text: str,
     wellbeing_score: int = None,
     detected_emotion: str = None,
+    risk_level: str = None,
 ):
     """Persist a single chat message to the database."""
     conn = get_connection()
     conn.execute(
-        """INSERT INTO chat_history (user_email, role, text, wellbeing_score, detected_emotion)
-           VALUES (?, ?, ?, ?, ?)""",
-        (user_email, role, text, wellbeing_score, detected_emotion),
+        """INSERT INTO chat_history (user_email, role, text, wellbeing_score, detected_emotion, risk_level)
+           VALUES (?, ?, ?, ?, ?, ?)""",
+        (user_email, role, text, wellbeing_score, detected_emotion, risk_level),
     )
     conn.commit()
 
@@ -223,6 +231,16 @@ def get_chat_history(user_email: str, limit: int = 200):
     ).fetchall()
     # Return oldest-first
     return [dict(r) for r in reversed(rows)]
+
+
+def get_recent_risks(user_email: str, hours: int):
+    """(risk_level, text) of what the user said lately. Older rows have no risk level."""
+    rows = get_connection().execute(
+        """SELECT risk_level, text FROM chat_history
+           WHERE user_email = ? AND role = 'user' AND timestamp >= datetime('now', ?)""",
+        (user_email, f"-{hours} hours"),
+    ).fetchall()
+    return [(r["risk_level"], r["text"]) for r in rows]
 
 
 def get_latest_wellbeing_score(user_email: str):
