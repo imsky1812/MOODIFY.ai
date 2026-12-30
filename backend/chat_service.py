@@ -1,4 +1,6 @@
 """One chat turn, shared by text and voice so they can never behave differently."""
+import re
+
 from conversation_memory import (
     add_assistant_message,
     add_user_message,
@@ -15,6 +17,23 @@ CRISIS_MAX_SCORE = 20      # top of the "severe distress" band
 CRISIS_MEMORY = 10         # stay gentle while a crisis is this recent (messages)
 
 
+_SAD = re.compile(r"\b(sad|melanchol\w*|depress\w*|heartbr\w*|gloomy|dard|dukh\w*|uda+s\w*)\b|उदास|दुख|दर्द", re.I)
+_ASKS_FOR_MUSIC = re.compile(
+    r"\b(play|songs?|music|ga+na|ga+ne|suna(o|do)|baja(o|do))\b|गान|सुनाओ|बजाओ", re.I)
+
+
+def _suitable_music(command, text, gentle):
+    """The LLM may offer mood music, but it must not deepen a low mood."""
+    if not command or not command.startswith("play_mood:"):
+        return command
+    asked = _ASKS_FOR_MUSIC.search(text)
+    if gentle and not asked:
+        return None
+    if _SAD.search(command) and not (asked and _SAD.search(text)):
+        return "play_mood:calm"
+    return command
+
+
 def _smooth(previous, new):
     return new if previous is None else int(previous * 0.7 + new * 0.3)
 
@@ -24,6 +43,7 @@ def process_turn(user_email: str, text: str) -> dict:
     previous = get_score(user_email)
     crisis_language = detect_crisis(text)
     emotion = None
+    gentle = False
 
     if crisis_language:
         # Answer at once with vetted words; do not wait for, or trust, the LLM.
@@ -50,6 +70,7 @@ def process_turn(user_email: str, text: str) -> dict:
         raw_score = wellbeing
     else:
         reply, command, music_query = (response[k] for k in ("reply", "command", "music_query"))
+        command = _suitable_music(command, text, gentle)
 
     if raw_score is not None:
         set_score(wellbeing, user_email)

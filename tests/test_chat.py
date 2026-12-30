@@ -1,7 +1,8 @@
 import inspect
+import os
 
 import pytest
-from conftest import forget_everything_in_ram
+from conftest import ROOT, forget_everything_in_ram
 
 import main
 
@@ -126,6 +127,63 @@ def test_model_can_be_changed_without_touching_code(user, groq, monkeypatch):
     assert groq.model == "some/new-model"
 
 
+# ---------- music that fits ----------
+
+@pytest.mark.parametrize("text, chosen, played", [
+    ("I feel so low today", "play_mood:sad", "play_mood:calm"),
+    ("I feel so low today", "play_mood:melancholic", "play_mood:calm"),
+    ("bahut sad laga jab wo chala gaya", "play_mood:sad", "play_mood:calm"),
+    ("play something sad", "play_mood:sad", "play_mood:sad"),
+    ("koi sad gaana sunao", "play_mood:sad", "play_mood:sad"),
+    ("what a day", "play_mood:happy", "play_mood:happy"),
+    ("play Channa Mereya", "play_song:Channa Mereya", "play_song:Channa Mereya"),
+])
+def test_sad_music_only_plays_when_asked_for(user, groq, text, chosen, played):
+    groq.reply(reply="ok", wellbeing_score=30, risk_level="LOW", command=chosen)
+    assert say(user, text)["command"] == played
+
+
+def test_the_music_is_left_alone_soon_after_a_crisis(user, groq):
+    say(user, "I want to end my life")
+    groq.reply(reply="ok", wellbeing_score=30, risk_level="LOW", command="play_mood:calm")
+    assert say(user, "I guess")["command"] is None
+    assert say(user, "play some calm music")["command"] == "play_mood:calm"
+
+
+def test_the_page_never_picks_sad_music_by_itself():
+    with open(os.path.join(ROOT, "frontend", "script.js"), encoding="utf-8") as f:
+        assert "sad acoustic" not in f.read()
+
+
+# ---------- long messages ----------
+
+def test_a_long_message_is_accepted_and_shortened_only_for_the_llm(user, groq):
+    text = "start " + "so much happened. " * 600 + "finish"
+    say(user, text)
+    sent = groq.calls[-1][-1]["content"]
+    assert len(sent) < 4200 and sent.startswith("start") and sent.endswith("finish")
+    say(user, "and then?")
+    assert max(len(m["content"]) for m in groq.calls[-1][1:]) < 4200
+    assert user.get("/api/logs").json()["logs"][0]["text"] == text
+
+
+def test_a_crisis_at_the_end_of_a_long_message_is_caught(user):
+    assert say(user, "so much happened. " * 600 + "I want to die")["risk_level"] == "HIGH"
+
+
+# ---------- community board ----------
+
+def test_a_crisis_post_gets_help_instead_of_being_published(user):
+    data = user.post("/api/community/posts", json={"content": "I want to kill myself tonight"}).json()
+    assert data["status"] == "not_posted" and data["risk_level"] == "HIGH" and "14416" in data["message"]
+    assert user.get("/api/community/posts").json()["posts"] == []
+
+
+def test_an_ordinary_post_is_published(user):
+    assert user.post("/api/community/posts", json={"content": "Rough day, but I made it"}).json()["status"] == "success"
+    assert len(user.get("/api/community/posts").json()["posts"]) == 1
+
+
 # ---------- voice ----------
 
 def speak(client, monkeypatch, transcript):
@@ -135,9 +193,7 @@ def speak(client, monkeypatch, transcript):
         return transcript
     monkeypatch.setattr(main, "transcribe_audio", transcribe, raising=False)
 
-    def slow(text):
-        raise AssertionError("the reply must be shown before any speech is made")
-    monkeypatch.setattr(main, "synthesize_speech", slow)
+    monkeypatch.setattr(main, "start_speech", lambda text, owner: "id")
     return client.post("/analyze-audio/", files={"audio": ("v.webm", b"x", "audio/webm")}).json()
 
 
