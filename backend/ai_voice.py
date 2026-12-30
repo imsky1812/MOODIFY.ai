@@ -29,13 +29,14 @@ def synthesize_speech(text: str) -> str:
     """Return MP3 speech as base64, or "" so the browser uses its own voice."""
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, "reply.mp3")
-        try:
-            asyncio.run(_save_audio(text, path))
-            with open(path, "rb") as f:
-                return base64.b64encode(f.read()).decode("ascii")
-        except Exception as e:
-            print("TTS error:", e)
-            return ""
+        for _ in range(2):  # the service drops the odd request; a retry usually works
+            try:
+                asyncio.run(_save_audio(text, path))
+                with open(path, "rb") as f:
+                    return base64.b64encode(f.read()).decode("ascii")
+            except Exception as e:
+                print("TTS error:", e)
+    return ""
 
 
 def speak(text: str):
