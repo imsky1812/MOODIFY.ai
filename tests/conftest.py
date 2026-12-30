@@ -39,17 +39,6 @@ _ffmpeg.run = types.SimpleNamespace(
 )
 sys.modules["static_ffmpeg"] = _ffmpeg
 
-FACE = {"emotion": "sad", "confidence": 0.9}
-_deepface = types.ModuleType("deepface")
-_deepface.DeepFace = types.SimpleNamespace(
-    analyze=lambda *a, **k: [{
-        "dominant_emotion": FACE["emotion"],
-        "face_confidence": FACE["confidence"],
-        "region": {"x": 1, "y": 1, "w": 9, "h": 9},
-    }]
-)
-sys.modules["deepface"] = _deepface
-
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -57,7 +46,6 @@ from fastapi.testclient import TestClient
 from google.auth import crypt, jwt
 from google.oauth2 import id_token
 
-import camera_stream
 import conversation_memory
 import database
 import llm_response
@@ -118,14 +106,12 @@ def clean_state(monkeypatch):
     conn.commit()
     if os.path.exists(os.environ["LOGINS_CSV_PATH"]):
         os.remove(os.environ["LOGINS_CSV_PATH"])
-    FACE.update(emotion="sad", confidence=0.9)
     forget_everything_in_ram()
 
 
 def forget_everything_in_ram():
     """What a server restart does: RAM is gone, SQLite is not."""
-    for module, names in ((conversation_memory, ("_states", "_user_histories", "_user_scores")),
-                          (camera_stream, ("_states", "emotion_history"))):
+    for module, names in ((conversation_memory, ("_states", "_user_histories", "_user_scores")),):
         for name in names:
             if hasattr(module, name):
                 getattr(module, name).clear()

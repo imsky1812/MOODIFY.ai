@@ -258,18 +258,7 @@ function showWellbeing(score) {
     if (el) el.innerText = Number.isFinite(score) ? score : "—";
 }
 
-/* =========================================================
-   PAGE INIT — stop any lingering camera session immediately
-=========================================================*/
-fetch("/stop-camera").catch(() => {});
-
-// Force-hide the modal and reset any stale DOM state on load
 document.addEventListener("DOMContentLoaded", () => {
-    const m = document.getElementById("cameraModal");
-    const v = document.getElementById("videoFeed");
-    if (m) m.classList.add("hidden");
-    if (v) v.src = "";
-
     // Check Authentication Status
     checkAuthStatus();
 
@@ -388,10 +377,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 });
 
-window.addEventListener("beforeunload", () => {
-    fetch("/stop-camera").catch(() => {});
-});
-
 
 /* ================= DOM ELEMENTS ================= */
 
@@ -412,298 +397,6 @@ if(sendBtn){
     sendBtn.addEventListener("click", sendMessage);
 
 }
-
-/* =========================================================
-   CAMERA MODAL
-=========================================================*/
-
-const cameraBtn    = document.getElementById("cameraBtn");
-const cameraModal  = document.getElementById("cameraModal");
-const closeCameraBtn = document.getElementById("closeCameraBtn");
-const videoFeed    = document.getElementById("videoFeed");
-const videoCanvas  = document.getElementById("videoCanvas");
-const cameraLoading = document.getElementById("cameraLoading");
-
-let cameraStateInterval = null;
-let cameraOpen = false;
-let videoStream = null;
-
-let targetRegion = null;
-let currentTargetRegion = null;
-let overlayOpacity = 0;
-let overlayAnimFrame = null;
-let scanLineY = 0;
-let scanDirection = 1;
-
-function drawSciFiOverlay() {
-    const canvas = document.getElementById("overlayCanvas");
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    
-    const video = document.getElementById("videoFeed");
-    if (!video || video.paused || video.ended) {
-        overlayAnimFrame = requestAnimationFrame(drawSciFiOverlay);
-        return;
-    }
-    
-    // Ensure canvas dimensions match the displayed video box size
-    if (canvas.width !== video.clientWidth || canvas.height !== video.clientHeight) {
-        canvas.width = video.clientWidth;
-        canvas.height = video.clientHeight;
-    }
-    
-    // Clear canvas
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    
-    if (targetRegion) {
-        // Fade in
-        overlayOpacity = Math.min(1, overlayOpacity + 0.15);
-        
-        // Interpolate current position towards target
-        if (!currentTargetRegion) {
-            currentTargetRegion = { ...targetRegion };
-        } else {
-            currentTargetRegion.x += (targetRegion.x - currentTargetRegion.x) * 0.15;
-            currentTargetRegion.y += (targetRegion.y - currentTargetRegion.y) * 0.15;
-            currentTargetRegion.w += (targetRegion.w - currentTargetRegion.w) * 0.15;
-            currentTargetRegion.h += (targetRegion.h - currentTargetRegion.h) * 0.15;
-        }
-    } else {
-        // Fade out
-        overlayOpacity = Math.max(0, overlayOpacity - 0.15);
-        if (overlayOpacity === 0) {
-            currentTargetRegion = null;
-        }
-    }
-    
-    if (currentTargetRegion && overlayOpacity > 0) {
-        // Translate coordinates from original video dimension to canvas dimension
-        const scaleX = canvas.width / (video.videoWidth || 640);
-        const scaleY = canvas.height / (video.videoHeight || 480);
-        
-        const x = currentTargetRegion.x * scaleX;
-        const y = currentTargetRegion.y * scaleY;
-        const w = currentTargetRegion.w * scaleX;
-        const h = currentTargetRegion.h * scaleY;
-        
-        ctx.save();
-        ctx.globalAlpha = overlayOpacity;
-        
-        // Define color based on detected emotion
-        const emotionText = (document.getElementById("camEmotion")?.textContent || "").trim().toLowerCase();
-        let hudColor = "rgba(0, 255, 65, 0.85)"; // Green by default (Matrix Style)
-        if (emotionText === "sad" || emotionText === "fear") {
-            hudColor = "rgba(0, 191, 255, 0.85)"; // Deep sky blue
-        } else if (emotionText === "angry") {
-            hudColor = "rgba(239, 68, 68, 0.85)"; // Red
-        } else if (emotionText === "happy") {
-            hudColor = "rgba(234, 179, 8, 0.85)"; // Yellow/Gold
-        } else if (emotionText === "surprise") {
-            hudColor = "rgba(168, 85, 247, 0.85)"; // Purple
-        }
-        
-        ctx.strokeStyle = hudColor;
-        ctx.fillStyle = hudColor;
-        ctx.lineWidth = 2;
-        
-        // 1. Draw Corner brackets
-        const bracketLength = Math.min(20, w * 0.2);
-        
-        // Top-left
-        ctx.beginPath();
-        ctx.moveTo(x, y + bracketLength);
-        ctx.lineTo(x, y);
-        ctx.lineTo(x + bracketLength, y);
-        ctx.stroke();
-        
-        // Top-right
-        ctx.beginPath();
-        ctx.moveTo(x + w - bracketLength, y);
-        ctx.lineTo(x + w, y);
-        ctx.lineTo(x + w, y + bracketLength);
-        ctx.stroke();
-        
-        // Bottom-left
-        ctx.beginPath();
-        ctx.moveTo(x, y + h - bracketLength);
-        ctx.lineTo(x, y + h);
-        ctx.lineTo(x + bracketLength, y + h);
-        ctx.stroke();
-        
-        // Bottom-right
-        ctx.beginPath();
-        ctx.moveTo(x + w - bracketLength, y + h);
-        ctx.lineTo(x + w, y + h);
-        ctx.lineTo(x + w, y + h - bracketLength);
-        ctx.stroke();
-        
-        // 2. Draw outer bounding box (very faint dotted line)
-        ctx.strokeStyle = hudColor.replace("0.85", "0.15");
-        ctx.setLineDash([4, 4]);
-        ctx.strokeRect(x, y, w, h);
-        ctx.setLineDash([]);
-        
-        // 3. Draw moving scanning line inside box
-        scanLineY += 1.5 * scanDirection;
-        if (scanLineY > h) {
-            scanLineY = h;
-            scanDirection = -1;
-        } else if (scanLineY < 0) {
-            scanLineY = 0;
-            scanDirection = 1;
-        }
-        
-        ctx.beginPath();
-        ctx.strokeStyle = hudColor.replace("0.85", "0.4");
-        ctx.moveTo(x + 2, y + scanLineY);
-        ctx.lineTo(x + w - 2, y + scanLineY);
-        ctx.stroke();
-        
-        // Draw glow under scanline
-        const grad = ctx.createLinearGradient(x, y + scanLineY - 6 * scanDirection, x, y + scanLineY);
-        grad.addColorStop(0, "transparent");
-        grad.addColorStop(1, hudColor.replace("0.85", "0.15"));
-        ctx.fillStyle = grad;
-        if (scanDirection === 1) {
-            ctx.fillRect(x + 2, y + scanLineY - 12, w - 4, 12);
-        } else {
-            ctx.fillRect(x + 2, y + scanLineY, w - 4, 12);
-        }
-        
-        // 4. Draw Sci-Fi scanner text above box
-        ctx.font = "bold 9px monospace";
-        ctx.fillStyle = hudColor;
-        const textLabel = `[ LOCKING TARGET: ${(emotionText && emotionText !== "--" ? emotionText : "DETECTING").toUpperCase()} ]`;
-        ctx.fillText(textLabel, x, y - 8);
-        
-        // 5. Draw crosshair in the center
-        const cx = x + w / 2;
-        const cy = y + h / 2;
-        ctx.strokeStyle = hudColor.replace("0.85", "0.4");
-        ctx.beginPath();
-        ctx.moveTo(cx - 5, cy); ctx.lineTo(cx + 5, cy);
-        ctx.moveTo(cx, cy - 5); ctx.lineTo(cx, cy + 5);
-        ctx.stroke();
-        
-        ctx.restore();
-    }
-    
-    overlayAnimFrame = requestAnimationFrame(drawSciFiOverlay);
-}
-
-async function openCamera() {
-    if (cameraOpen) return;
-    cameraOpen = true;
-
-    cameraModal.classList.remove("hidden");
-    cameraBtn.classList.add("cam-active");
-    cameraLoading.classList.remove("hide");
-
-    try {
-        videoStream = await navigator.mediaDevices.getUserMedia({ video: true });
-        videoFeed.srcObject = videoStream;
-
-        videoFeed.onloadedmetadata = () => {
-            cameraLoading.classList.add("hide");
-            
-            videoCanvas.width = videoFeed.videoWidth;
-            videoCanvas.height = videoFeed.videoHeight;
-
-            // Start HUD Overlay loop
-            if (overlayAnimFrame) cancelAnimationFrame(overlayAnimFrame);
-            overlayAnimFrame = requestAnimationFrame(drawSciFiOverlay);
-
-            // Poll emotion state by sending frame every 2 seconds
-            const frameCtx = videoCanvas.getContext("2d");
-            cameraStateInterval = setInterval(async () => {
-                frameCtx.drawImage(videoFeed, 0, 0, videoCanvas.width, videoCanvas.height);
-                const b64_img = videoCanvas.toDataURL("image/jpeg", 0.6);
-
-                try {
-                    const res = await fetch("/analyze-frame/", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ image: b64_img })
-                    });
-                    
-                    const data = await res.json();
-                    
-                    // Update target region for HUD overlay
-                    targetRegion = data.region || null;
-
-                    const emotionEl   = document.getElementById("camEmotion");
-                    const wellbeingEl = document.getElementById("camWellbeing");
-                    const riskEl      = document.getElementById("camRisk");
-                    const msgEl       = document.getElementById("camMessage");
-
-                    if (emotionEl)   emotionEl.textContent   = data.emotion   || "--";
-                    if (wellbeingEl) wellbeingEl.textContent  = data.wellbeing !== "--" ? data.wellbeing + "%" : "--";
-                    if (riskEl) {
-                        riskEl.textContent        = data.risk || "--";
-                        riskEl.dataset.risk       = data.risk || "LOW";
-                    }
-                    if (msgEl && data.message)  msgEl.textContent = data.message;
-                    // The header score stays chat-based: one smile should not replace it
-
-                } catch(e) { console.error("Camera frame error", e); }
-            }, 2000);
-        };
-    } catch (err) {
-        cameraLoading.innerHTML = `<p>Camera access denied</p>`;
-        console.error("Camera error:", err);
-    }
-}
-
-function closeCamera() {
-    if (!cameraOpen) return;
-    cameraOpen = false;
-
-    if (videoStream) {
-        videoStream.getTracks().forEach(track => track.stop());
-        videoStream = null;
-    }
-    videoFeed.srcObject = null;
-    
-    cameraModal.classList.add("hidden");
-    cameraBtn.classList.remove("cam-active");
-    cameraLoading.classList.remove("hide");
-
-    clearInterval(cameraStateInterval);
-    cameraStateInterval = null;
-    
-    // Stop HUD Overlay loop and clear canvas
-    if (overlayAnimFrame) {
-        cancelAnimationFrame(overlayAnimFrame);
-        overlayAnimFrame = null;
-    }
-    const canvas = document.getElementById("overlayCanvas");
-    if (canvas) {
-        const ctx = canvas.getContext("2d");
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-    }
-    targetRegion = null;
-    currentTargetRegion = null;
-    overlayOpacity = 0;
-    
-    fetch("/stop-camera").catch(() => {});
-}
-
-if (cameraBtn) {
-    cameraBtn.addEventListener("click", () => {
-        cameraOpen ? closeCamera() : openCamera();
-    });
-}
-
-if (closeCameraBtn) {
-    closeCameraBtn.addEventListener("click", closeCamera);
-}
-
-if (cameraModal) {
-    cameraModal.addEventListener("click", (e) => {
-        if (e.target === cameraModal) closeCamera();
-    });
-}
-
 
 /* =========================================================
    MIC BUTTON
@@ -788,6 +481,72 @@ function restoreSpotifyVolume() {
     }
 }
 
+/* Used only when the server could not make speech. Browsers list their most
+   robotic voices first, so look for a natural one in the right language. */
+function pickBrowserVoice(voices, text) {
+    const languages = /[\u0900-\u097F]/.test(text) ? ["hi"] : ["en-IN", "en"];
+    const quality = v => (/natural/i.test(v.name) ? 2 : 0) + (/google|online|siri|premium|enhanced/i.test(v.name) ? 1 : 0);
+    for (const natural of [true, false]) {
+        for (const lang of languages) {
+            const matches = voices
+                .filter(v => v.lang.replace("_", "-").startsWith(lang) && (!natural || quality(v) > 0))
+                .sort((a, b) => quality(b) - quality(a));
+            if (matches.length) return matches[0];
+        }
+    }
+    return null;
+}
+
+function browserUtterance(text) {
+    // Helplines are read digit by digit: "1, 4, 4, 1, 6"
+    const utterance = new SpeechSynthesisUtterance(text.replace(/\b(14416|112)\b/g, n => [...n].join(", ")));
+    const voice = pickBrowserVoice(window.speechSynthesis.getVoices(), text);
+    if (voice) {
+        utterance.voice = voice;
+        utterance.lang = voice.lang;
+    }
+    return utterance;
+}
+// Chrome loads its voices in the background; asking early has them ready in time
+window.speechSynthesis?.getVoices();
+
+/* Say a reply that is already on screen. Resolves when the speech is over. */
+async function speakReply(text) {
+    let audioB64 = "";
+    try {
+        const res = await fetch("/api/speech", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text }),
+            signal: AbortSignal.timeout(20000)
+        });
+        if (res.ok) audioB64 = (await res.json()).audio_b64;
+    } catch (e) {
+        console.warn("Speech unavailable, using the browser's voice:", e);
+    }
+
+    // They may have closed voice mode while the speech was being made
+    if (!voiceModal.classList.contains("hidden")) {
+        duckSpotifyVolume();
+        const played = audioB64 && await new Promise(resolve => {
+            const audio = new Audio("data:audio/mp3;base64," + audioB64);
+            audio.onended = () => resolve(true);
+            audio.onerror = () => resolve(false);
+            audio.play().catch(() => resolve(false));
+        });
+        if (!played) {
+            await new Promise(resolve => {
+                const utterance = browserUtterance(text);
+                utterance.onend = utterance.onerror = resolve;
+                window.speechSynthesis.speak(utterance);
+            });
+        }
+        restoreSpotifyVolume();
+    }
+    isProcessingAudio = false;
+    voiceStatus.innerText = "Speak when ready...";
+}
+
 async function processAudioRecording() {
     isProcessingAudio = true;
     isVoiceActive = false;
@@ -821,34 +580,9 @@ async function processAudioRecording() {
                searchAndPlay()
            }
            
-           // Duck Spotify volume before assistant speaks
-           duckSpotifyVolume();
-           
-           // Show captions of what the bot is speaking
+           // Show captions of what the bot is about to say
            voiceStatus.innerText = data.reply;
-           
-           if (data.audio_b64) {
-               const audio = new Audio("data:audio/mp3;base64," + data.audio_b64);
-               audio.onended = () => { 
-                   restoreSpotifyVolume();
-                   isProcessingAudio = false; 
-                   voiceStatus.innerText = "Speak when ready..."; 
-               };
-               audio.play().catch(e => { 
-                   console.error("Audio playback failed:", e); 
-                   restoreSpotifyVolume();
-                   isProcessingAudio = false; 
-                   voiceStatus.innerText = "Speak when ready..."; 
-               });
-           } else {
-               const utterance = new SpeechSynthesisUtterance(data.reply);
-               utterance.onend = () => { 
-                   restoreSpotifyVolume();
-                   isProcessingAudio = false; 
-                   voiceStatus.innerText = "Speak when ready..."; 
-               };
-               window.speechSynthesis.speak(utterance);
-           }
+           await speakReply(data.reply);
         } else {
             isProcessingAudio = false;
             voiceStatus.innerText = "Speak when ready...";
@@ -2713,4 +2447,4 @@ async function runBreathingSession() {
     }
 
     runCycle();
-}
+}

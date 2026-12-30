@@ -27,7 +27,7 @@ pinned: false
 * 💬 Empathetic AI conversation powered by Groq LLM
 * 🎧 Mood-based music therapy via Spotify
 * 🎙 Voice interaction with speech-to-text
-* 🎭 Multi-modal emotion detection (text, face, voice)
+* 🎭 Emotion detection from what you type or say
 * 📊 Persistent wellbeing analytics & mood tracking
 * 📚 Curated therapy music library
 * 🫧 Guided breathing & meditation sessions
@@ -192,7 +192,6 @@ MOODIFY understands emotions using multiple signals:
 | Channel | Technology |
 | --- | --- |
 | Chat text | DistilRoBERTa for English, the LLM for Hindi and Hinglish |
-| Facial expression | DeepFace facial analysis |
 | Voice | Speech-to-text, then the same as chat text (tone of voice is not analysed) |
 
 These are passed to the LLM as hints for its reply and music choice.
@@ -221,11 +220,11 @@ These are passed to the LLM as hints for its reply and music choice.
 
 ```
          User Interaction
-        /      |       \
-       /       |        \
-    Text     Voice     Camera
-     │         │         │
-     ▼         ▼         ▼
+          /         \
+         /           \
+       Text        Voice
+         │           │
+         ▼           ▼
   Emotion Detection (AI Models)
             │
             ▼
@@ -261,7 +260,6 @@ These are passed to the LLM as hints for its reply and music choice.
 ### AI & Machine Learning
 * **Groq LLM** (gpt-oss-120b) — conversation intelligence
 * **HuggingFace Transformers** — DistilRoBERTa emotion detection
-* **DeepFace** — facial emotion analysis
 
 ### Frontend
 * **HTML5** — semantic structure
@@ -298,12 +296,9 @@ MOODIFY.ai
 │   ├── spotify_service.py    # Spotify OAuth & playback control
 │   ├── llm_response.py       # Groq LLM integration
 │   ├── text_emotion.py       # Text sentiment analysis
-│   ├── mental_state.py       # Wellbeing score calculator
 │   ├── voice_assistant.py    # Old desktop script (not working, unused)
 │   ├── voice_emotion.py      # Speech-to-text
-│   ├── ai_voice.py           # Text-to-speech replies
-│   ├── camera_stream.py      # Camera feed handler
-│   └── live_face_emotion.py  # Old desktop script (not working, unused)
+│   └── ai_voice.py           # Text-to-speech replies
 │
 ├── tests/                     # pytest suite
 ├── docs/screenshots/          # UI screenshots for README

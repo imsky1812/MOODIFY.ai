@@ -134,7 +134,10 @@ def speak(client, monkeypatch, transcript):
             raise transcript
         return transcript
     monkeypatch.setattr(main, "transcribe_audio", transcribe, raising=False)
-    monkeypatch.setattr(main, "synthesize_speech", lambda text: "", raising=False)
+
+    def slow(text):
+        raise AssertionError("the reply must be shown before any speech is made")
+    monkeypatch.setattr(main, "synthesize_speech", slow)
     return client.post("/analyze-audio/", files={"audio": ("v.webm", b"x", "audio/webm")}).json()
 
 

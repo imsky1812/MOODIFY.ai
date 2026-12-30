@@ -18,7 +18,7 @@ jobs:
           python-version: "3.11"
       # The tests replace the ML models with stubs, so skip gigabytes of downloads.
       - run: |
-          grep -vE '^(--|torch|transformers|tokenizers|safetensors|huggingface_hub|deepface|tensorflow|tf-keras|retina-face|mtcnn|scipy|scikit-learn)' requirements.txt > light.txt
+          grep -vE '^(--|torch|transformers|tokenizers|safetensors|huggingface_hub)' requirements.txt > light.txt
           pip install -r light.txt pytest==9.2.0 cryptography
       - run: python -m pytest tests -q
       - run: node --check frontend/script.js

@@ -96,7 +96,7 @@
     </script>
 
     <!-- CUSTOM STYLES EXTENSION -->
-    <link rel="stylesheet" href="/static/moodify.css?v=8">
+    <link rel="stylesheet" href="/static/moodify.css?v=9">
 
     <!-- CHART.JS -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
@@ -220,7 +220,7 @@
                 <p>
                     MOODIFY.ai is an AI companion you can talk to by text or voice, in English, Hindi or Hinglish.
                     It replies honestly, estimates how you are doing, and plays music through your own Spotify
-                    account to match. If you turn the camera on, your expression is used as one extra hint.
+                    account to match.
                 </p>
             </div>
 
@@ -234,7 +234,7 @@
                 <ul class="list-disc list-inside flex flex-col gap-2.5">
                     <li><strong class="text-white/90">Sign in</strong> with Google so your chats and mood history are
                         saved to your account.</li>
-                    <li><strong class="text-white/90">Talk</strong> by typing or speaking. The camera is optional.</li>
+                    <li><strong class="text-white/90">Talk</strong> by typing or speaking.</li>
                     <li><strong class="text-white/90">Listen:</strong> connect Spotify (Premium) and ask for a song, an
                         artist or a mood.</li>
                 </ul>
@@ -517,11 +517,6 @@
                         class="flex items-center gap-3 px-4 py-2 bg-surface-container-lowest/80 rounded-full border border-white/5 focus-within:border-primary/30 transition-all shadow-inner">
                         <button
                             class="iconBtn p-2 rounded-full text-on-surface-variant hover:text-primary hover:bg-surface-variant/40 transition-colors flex items-center justify-center"
-                            id="cameraBtn" title="Toggle Live Emotion Detection">
-                            <span class="material-symbols-outlined text-[22px]">photo_camera</span>
-                        </button>
-                        <button
-                            class="iconBtn p-2 rounded-full text-on-surface-variant hover:text-primary hover:bg-surface-variant/40 transition-colors flex items-center justify-center"
                             id="voiceBtn" title="Toggle Voice Assistant">
                             <span class="material-symbols-outlined text-[22px]">mic</span>
                         </button>
@@ -762,51 +757,6 @@
         </div>
     </main>
 
-    <!-- ================= CAMERA MODAL ================= -->
-    <div id="cameraModal" class="cameraModal hidden">
-        <div class="cameraBox">
-            <div class="flex justify-between items-center mb-5 pb-3 border-b border-white/5">
-                <span class="font-display font-semibold text-sm text-on-surface flex items-center gap-2">
-                    <span class="w-2 h-2 rounded-full bg-[#ef4444] pulse-dot"></span> Live Emotion Detection
-                </span>
-                <button id="closeCameraBtn" class="text-on-surface-variant hover:text-on-surface transition-colors">
-                    <span class="material-symbols-outlined text-[20px]">close</span>
-                </button>
-            </div>
-
-            <div class="camera-feed-wrapper">
-                <video id="videoFeed" autoplay playsinline muted class="w-full h-full object-cover"></video>
-                <canvas id="videoCanvas" class="hidden"></canvas>
-                <canvas id="overlayCanvas" class="absolute top-0 left-0 w-full h-full pointer-events-none z-10"></canvas>
-                <div id="cameraLoading" class="camera-loading">
-                    <div class="camera-spinner"></div>
-                    <p class="text-xs text-on-surface-variant">Accessing Camera feed...</p>
-                </div>
-            </div>
-
-            <div class="grid grid-cols-3 gap-2 mb-4">
-                <div class="bg-white/5 border border-white/5 rounded-xl p-3 text-center">
-                    <span
-                        class="block text-[9px] uppercase tracking-wider text-on-surface-variant font-label mb-1">Emotion</span>
-                    <span id="camEmotion" class="text-sm font-bold text-primary">--</span>
-                </div>
-                <div class="bg-white/5 border border-white/5 rounded-xl p-3 text-center">
-                    <span
-                        class="block text-[9px] uppercase tracking-wider text-on-surface-variant font-label mb-1">Wellbeing</span>
-                    <span id="camWellbeing" class="text-sm font-bold text-primary">--</span>
-                </div>
-                <div class="bg-white/5 border border-white/5 rounded-xl p-3 text-center">
-                    <span
-                        class="block text-[9px] uppercase tracking-wider text-on-surface-variant font-label mb-1">Risk</span>
-                    <span id="camRisk" class="text-sm font-bold text-red-400" data-risk="LOW">--</span>
-                </div>
-            </div>
-
-            <div id="camMessage" class="text-center text-xs italic text-on-surface-variant/80">Detecting emotion in
-                real-time...</div>
-        </div>
-    </div>
-
     <!-- ================= VOICE ASSISTANT MODAL ================= -->
     <div id="voiceModal" class="voiceModal hidden">
         <div class="voiceBox">
@@ -891,7 +841,7 @@
     <div id="toastContainer" class="toast-container"></div>
 
     <!-- MAIN SCRIPT -->
-    <script src="/static/script.js?v=6" defer></script>
+    <script src="/static/script.js?v=7" defer></script>
 
     <!-- UI HELPERS: greeting, quick mood starters, wellbeing meter -->
     <script>
